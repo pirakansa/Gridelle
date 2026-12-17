@@ -11,6 +11,7 @@ import {
 import { copyText } from '../../../services/clipboardService'
 import { downloadTextFile, readFileAsText } from '../../../services/fileTransferService'
 import { createLocalizedText, type LocalizedText, type Notice } from '../types'
+import type { WorkbookHistory } from './internal/useWorkbookHistory'
 import { useSheetState } from './internal/useSheetState'
 import { createSheetState, stripSheetState } from './internal/spreadsheetDataUtils'
 import { parseWorkbookAsync } from '../../../services/yamlWorkerClient'
@@ -24,6 +25,7 @@ type ParseLifecycleHooks = {
 }
 
 type UseSpreadsheetDataController = {
+  history: WorkbookHistory
   notice: Notice | null
   setNotice: React.Dispatch<React.SetStateAction<Notice | null>>
   yamlBuffer: string
@@ -132,6 +134,7 @@ export const useSpreadsheetDataController = (
   const [yamlBuffer, setYamlBuffer] = React.useState<string>(persistenceDefaults.initialYamlBuffer)
 
   const {
+    history,
     sheets,
     activeSheetIndex,
     setActiveSheetIndex,
@@ -214,12 +217,6 @@ export const useSpreadsheetDataController = (
 
         const parsed = createSheetState(parsedSheets)
         replaceSheets(parsed)
-        setActiveSheetIndex((prev) => {
-          if (!parsed.length) {
-            return 0
-          }
-          return Math.min(prev, parsed.length - 1)
-        })
         setNotice({
           text:
             options?.successNotice ??
@@ -241,7 +238,7 @@ export const useSpreadsheetDataController = (
         throw error
       }
     },
-    [parseHooks, parseRequestIdRef, replaceSheets, setActiveSheetIndex, setNotice, setYamlBuffer],
+    [parseHooks, parseRequestIdRef, replaceSheets, setNotice, setYamlBuffer],
   )
 
   const applyYamlBuffer = React.useCallback((): void => {
@@ -334,6 +331,7 @@ export const useSpreadsheetDataController = (
     yamlBuffer,
     setYamlBuffer,
     tableYaml,
+    history,
     sheets: sheetsMemo,
     activeSheetIndex,
     setActiveSheetIndex,

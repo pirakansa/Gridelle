@@ -36,6 +36,16 @@ For debug-friendly build output with source maps and no minification, run:
 vorbere run build-dev
 ```
 
+## Undo and Redo
+
+Use **Undo** and **Redo** in the workbook header to revisit recent edits. Press
+Ctrl+Z (Command+Z on macOS) to undo and Ctrl+Shift+Z or Ctrl+Y
+(Command+Shift+Z on macOS) to redo. When editing text in a field, the usual
+text-editing shortcuts still apply.
+
+Gridelle keeps up to 30 workbook edits in memory. Loading or applying YAML
+starts a new history.
+
 ## Quality Gates
 
 Run the same checks enforced in CI before opening a pull request:

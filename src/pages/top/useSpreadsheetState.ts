@@ -1,4 +1,5 @@
 // File Header: Custom hook composing spreadsheet data and interaction controllers.
+import type { WorkbookHistory } from './hooks/internal/useWorkbookHistory'
 import React from 'react'
 import {
   createCell,
@@ -26,6 +27,7 @@ import {
 export type { CellPosition, EditingCellState, SelectionRange } from './types'
 
 type UseSpreadsheetState = {
+  history: WorkbookHistory
   notice: Notice | null
   yamlBuffer: string
   setYamlBuffer: React.Dispatch<React.SetStateAction<string>>
@@ -190,6 +192,7 @@ const DEFAULT_SHEETS: TableSheet[] = [
 // Function Header: Provides high-level spreadsheet state by composing specialized hooks.
 export function useSpreadsheetState(): UseSpreadsheetState {
   const {
+    history,
     notice,
     setNotice,
     yamlBuffer,
@@ -272,6 +275,35 @@ export function useSpreadsheetState(): UseSpreadsheetState {
     setColumnOrder,
     setNotice,
   })
+
+  // Function Header: Reset transient grid state when moving through history.
+  const navigateHistory = React.useCallback((direction: 'undo' | 'redo') => {
+    if (direction === 'undo' ? !history.canUndo : !history.canRedo) {
+      return
+    }
+    clearSelection()
+    setNotice(null)
+    history[direction]()
+  }, [clearSelection, history, setNotice])
+
+  React.useEffect(() => {
+    // Function Header: Keep native shortcuts available to text fields and dialogs.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) {
+        return
+      }
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]')) {
+        return
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'z' || (key === 'y' && !event.shiftKey)) {
+        event.preventDefault()
+        navigateHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo')
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [navigateHistory])
 
   const reselectRowRange = React.useCallback(
     (startIndex: number, endIndex: number) => {
@@ -555,6 +587,7 @@ export function useSpreadsheetState(): UseSpreadsheetState {
   )
 
   return {
+    history: { ...history, undo: () => navigateHistory('undo'), redo: () => navigateHistory('redo') },
     notice,
     yamlBuffer,
     setYamlBuffer,
