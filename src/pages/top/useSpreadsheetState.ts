@@ -34,7 +34,7 @@ type UseSpreadsheetState = {
   setCellDraftDirty: (_dirty: boolean) => void
   setUnloadWarningSuppressed: (_suppressed: boolean) => void
   confirmDiscardChanges: (_scope?: 'all' | 'workbook' | 'draft') => boolean
-  captureSave: () => { content: string; markSaved: () => void }
+  captureSave: () => { content: string; markSaved: (_matchesWorkbook?: boolean) => void }
   tableYaml: string
   sheets: TableSheet[]
   activeSheetIndex: number

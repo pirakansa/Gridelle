@@ -4,7 +4,8 @@ import Button from '../../components/atom/Button'
 import type { GithubRepositoryCoordinates } from '../../services/githubRepositoryAccessService'
 import { useI18n } from '../../utils/i18n'
 
-import { formatYamlDiff } from './utils/formatYamlDiff'
+import { parseWorkbookAsync } from '../../services/yamlWorkerClient'
+import { groupYamlDiff, revertYamlDiffBlock } from './utils/formatYamlDiff'
 
 type Props = {
   repository: GithubRepositoryCoordinates
@@ -12,18 +13,40 @@ type Props = {
   branch: string
   before: string
   after: string
+  originalProposal: string
+  onRevert: (_content: string) => void
   onCancel: () => void
   onConfirm: () => void
 }
 
 // Function Header: Present the captured diff and require explicit confirmation.
-export default function GithubSavePreview({ repository, path, branch, before, after, onCancel, onConfirm }: Props): React.ReactElement {
+export default function GithubSavePreview({ repository, path, branch, before, after, originalProposal, onRevert, onCancel, onConfirm }: Props): React.ReactElement {
   const { select } = useI18n()
   const heading = React.useRef<HTMLHeadingElement>(null)
   React.useLayoutEffect(() => {
     heading.current?.focus()
   }, [])
-  const diff = React.useMemo(() => before === after ? null : formatYamlDiff(before, after), [before, after])
+  const diff = React.useMemo(() => before === after ? null : groupYamlDiff(before, after), [before, after])
+  const [isValidating, setIsValidating] = React.useState(false)
+  const [revertError, setRevertError] = React.useState(false)
+
+  // Function Header: Exclude the selected block only when the resulting YAML can be parsed.
+  const revertBlock = async (index: number) => {
+    if (!diff || isValidating) return
+    setIsValidating(true)
+    setRevertError(false)
+    const content = revertYamlDiffBlock(diff, index)
+    try {
+      await parseWorkbookAsync(content)
+      onRevert(content)
+      heading.current?.focus()
+    } catch {
+      console.error('Could not revert the YAML change')
+      setRevertError(true)
+    } finally {
+      setIsValidating(false)
+    }
+  }
   return (
     <section aria-labelledby="github-save-preview-title" className="space-y-3">
       <h3 id="github-save-preview-title" ref={heading} tabIndex={-1} className="font-semibold">
@@ -33,17 +56,31 @@ export default function GithubSavePreview({ repository, path, branch, before, af
       {diff === null ? (
         <p>{select('YAMLに変更はありません。', 'There are no YAML changes.')}</p>
       ) : (
-        <pre
+        <div
           aria-label={select('YAMLの差分', 'YAML diff')}
           tabIndex={0}
           className="max-h-96 overflow-auto rounded border p-3 text-sm"
         >
-          {diff}
-        </pre>
+          {diff.map(({ lines, changed }, index) => (
+            <div key={index}>
+              {changed && <Button disabled={isValidating} onClick={() => { void revertBlock(index) }}>
+                {select('この変更を保存対象から外す', 'Exclude this change from save')}
+              </Button>}
+              <pre>{lines.join('\n')}</pre>
+            </div>
+          ))}
+        </div>
       )}
+      {revertError && <p role="alert">{select('この変更を除くとYAMLが無効になります。', 'Excluding this change would make the YAML invalid.')}</p>}
+      {diff !== null && <p>{select('保存対象から外した変更は、ワークブックに残ります。', 'Excluded changes stay in your workbook.')}</p>}
       <div className="flex flex-wrap gap-2">
         <Button onClick={onCancel}>{select('キャンセル', 'Cancel')}</Button>
-        <Button onClick={onConfirm}>{select('変更を確認して保存', 'Confirm and save')}</Button>
+        {after !== originalProposal && <Button disabled={isValidating} onClick={() => {
+          setRevertError(false)
+          onRevert(originalProposal)
+          heading.current?.focus()
+        }}>{select('除外した変更をすべて戻す', 'Restore all excluded changes')}</Button>}
+        <Button disabled={isValidating || (after === before && after !== originalProposal)} onClick={onConfirm}>{select('変更を確認して保存', 'Confirm and save')}</Button>
       </div>
     </section>
   )

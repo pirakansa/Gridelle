@@ -2,7 +2,7 @@
 const MAX_DIFF_CELLS = 250_000
 
 // Function Header: Align changed lines within a bounded range and show larger blocks verbatim.
-export function formatYamlDiff(before: string, after: string): string {
+function alignYamlDiff(before: string, after: string): string[] {
   const previous = before.split('\n')
   const next = after.split('\n')
   let start = 0
@@ -47,5 +47,31 @@ export function formatYamlDiff(before: string, after: string): string {
     }
   }
   for (const line of previous.slice(previousEnd)) lines.push(`  ${line}`)
-  return lines.join('\n')
+  return lines
+}
+
+export type YamlDiffBlock = { lines: string[]; changed: boolean }
+
+// Function Header: Group consecutive lines so each visible change can be reverted independently.
+export function groupYamlDiff(before: string, after: string): YamlDiffBlock[] {
+  const blocks: YamlDiffBlock[] = []
+  for (const line of alignYamlDiff(before, after)) {
+    const changed = line[0] !== ' '
+    const last = blocks.at(-1)
+    if (last?.changed === changed) last.lines.push(line)
+    else blocks.push({ lines: [line], changed })
+  }
+  return blocks
+}
+
+// Function Header: Reconstruct the proposal while restoring one block to its original lines.
+export function revertYamlDiffBlock(blocks: YamlDiffBlock[], blockIndex: number): string {
+  return blocks.flatMap(({ lines }, index) =>
+    lines.filter((line) => line[0] !== (index === blockIndex ? '+' : '-')).map((line) => line.slice(2)),
+  ).join('\n')
+}
+
+// Function Header: Format the complete aligned comparison.
+export function formatYamlDiff(before: string, after: string): string {
+  return alignYamlDiff(before, after).join('\n')
 }

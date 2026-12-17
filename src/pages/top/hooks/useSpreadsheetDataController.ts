@@ -34,7 +34,7 @@ type UseSpreadsheetDataController = {
   setCellDraftDirty: (_dirty: boolean) => void
   setUnloadWarningSuppressed: (_suppressed: boolean) => void
   confirmDiscardChanges: (_scope?: 'all' | 'workbook' | 'draft') => boolean
-  captureSave: () => { content: string; markSaved: () => void }
+  captureSave: () => { content: string; markSaved: (_matchesWorkbook?: boolean) => void }
   tableYaml: string
   sheets: TableSheet[]
   activeSheetIndex: number
@@ -167,7 +167,7 @@ export const useSpreadsheetDataController = (
   const sheetsMemo = React.useMemo(() => sheets.map(stripSheetState), [sheets])
   const [tableYaml, setTableYaml] = React.useState<string>(persistenceDefaults.initialTableYaml)
 
-  const [savedSheets, setSavedSheets] = React.useState(sheets)
+  const [savedSheets, setSavedSheets] = React.useState<typeof sheets | null>(sheets)
   const saveSequence = React.useRef(0)
   const lastSavedSequence = React.useRef(0)
   const yamlBuffer = yamlDraft ?? tableYaml
@@ -216,10 +216,10 @@ export const useSpreadsheetDataController = (
     const sequence = ++saveSequence.current
     return {
       content: stringifyWorkbook(sheetsMemo),
-      markSaved: () => {
+      markSaved: (matchesWorkbook = true) => {
         if (sequence > lastSavedSequence.current) {
           lastSavedSequence.current = sequence
-          setSavedSheets(sheets)
+          setSavedSheets(matchesWorkbook ? sheets : null)
         }
       },
     }

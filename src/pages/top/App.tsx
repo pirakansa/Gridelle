@@ -34,7 +34,8 @@ const DEFAULT_GITHUB_COMMIT_MESSAGE = 'Update'
 type LoadedGithubFile = GithubIntegrationLoadedFileInfo & { yaml: string }
 type GithubSavePreviewState = {
   file: LoadedGithubFile
-  save: { content: string; markSaved: () => void }
+  proposedContent?: string
+  save: { content: string; markSaved: (_matchesWorkbook?: boolean) => void }
 }
 
 // Function Header: Composes the top page using modular sub-components wired to state hooks.
@@ -183,7 +184,7 @@ export default function App(): React.ReactElement {
     if (!githubSavePreview || isGithubSaveInProgress || latestGithubFile.current !== githubSavePreview.file) {
       return
     }
-    const { file: loadedFile, save } = githubSavePreview
+    const { file: loadedFile, save, proposedContent = save.content } = githubSavePreview
     setGithubSavePreview(null)
     setGithubSaveNotice(null)
     setGithubSaveInProgress(true)
@@ -193,17 +194,17 @@ export default function App(): React.ReactElement {
         repository: loadedFile.repository,
         branch: loadedFile.branch,
         filePath: loadedFile.filePath,
-        content: save.content,
+        content: proposedContent,
         expectedSha: loadedFile.sha ?? null,
         commitMessage: DEFAULT_GITHUB_COMMIT_MESSAGE,
       })
       if (latestGithubFile.current !== loadedFile) {
         return
       }
-      const updatedFile = { ...loadedFile, sha, yaml: save.content }
+      const updatedFile = { ...loadedFile, sha, yaml: proposedContent }
       latestGithubFile.current = updatedFile
       setGithubLastLoadedFile(updatedFile)
-      save.markSaved()
+      save.markSaved(proposedContent === save.content)
       setGithubSaveNotice({
         tone: 'success',
         message: {
@@ -420,7 +421,11 @@ export default function App(): React.ReactElement {
               path={githubSavePreview.file.filePath}
               branch={githubSavePreview.file.branch}
               before={githubSavePreview.file.yaml}
-              after={githubSavePreview.save.content}
+              after={githubSavePreview.proposedContent ?? githubSavePreview.save.content}
+              originalProposal={githubSavePreview.save.content}
+              onRevert={(content) => setGithubSavePreview((current) =>
+                current === githubSavePreview ? { ...current, proposedContent: content } : current,
+              )}
               onCancel={() => setGithubSavePreview(null)}
               onConfirm={handleGithubFileSave}
             />

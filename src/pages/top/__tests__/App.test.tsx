@@ -219,6 +219,11 @@ vi.mock('../../../components/block/GithubIntegrationPanel', () => ({
         yaml: '- name: Remote\n  rows:\n    - key: remote\n', repository: { owner: 'test', repository: 'fixtures' },
         branch: 'main', filePath: 'test.yaml', mode: 'repository', sha: 'loaded-sha',
       })}>Load GitHub fixture</button>
+      <button type="button" onClick={() => props.onYamlContentLoaded?.({
+        yaml: '- name: Remote\n  rows:\n    - key: first\n    - key: keep\n    - key: last\n',
+        repository: { owner: 'test', repository: 'fixtures' },
+        branch: 'main', filePath: 'partial.yaml', mode: 'repository', sha: 'partial-sha',
+      })}>Load partial save fixture</button>
       {props.lastLoadedFileInfo && <button type="button" onClick={props.onSaveLastLoadedFile}>Save GitHub fixture</button>}
     </>
   ),
@@ -290,6 +295,12 @@ describe('App', () => {
     await confirmSave()
     await user.click(save)
     expect(screen.getByLabelText('YAMLの差分')).toHaveTextContent('later edit')
+    await user.click(screen.getByRole('button', { name: 'この変更を保存対象から外す' }))
+    expect(await screen.findByText('YAMLに変更はありません。')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '変更を確認して保存' })).toBeDisabled()
+    expect(commit).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: '除外した変更をすべて戻す' }))
+    expect(screen.getByLabelText('YAMLの差分')).toHaveTextContent('later edit')
     await confirmSave()
     expect(commit).toHaveBeenNthCalledWith(1, expect.objectContaining({ expectedSha: 'loaded-sha', content: expect.not.stringContaining('later edit') }))
     expect(commit).toHaveBeenNthCalledWith(2, expect.objectContaining({ expectedSha: 'first-save-sha', content: expect.stringContaining('later edit') }))
@@ -307,6 +318,52 @@ describe('App', () => {
     await openGitHub()
     expect(screen.queryByRole('button', { name: 'Save GitHub fixture' })).not.toBeInTheDocument()
   })
+  it('saves only included changes and leaves the excluded edit in the workbook', async () => {
+    const user = userEvent.setup()
+    setAuthSession({ ...defaultAuthSession, loginMode: 'github', accessToken: 'fake-token' })
+    localStorage.setItem('gridelle/loginMode', 'github')
+    const commit = vi.mocked(commitRepositoryFileUpdate)
+    commit.mockReset().mockResolvedValue('partial-save-sha')
+    render(<App />)
+
+    const openGitHub = async () => {
+      await user.click(screen.getByTestId('menu-tab-file'))
+      await user.click(screen.getByRole('button', { name: 'GitHubファイル連携' }))
+    }
+    await openGitHub()
+    await user.click(screen.getByRole('button', { name: 'Load partial save fixture' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    for (const [index, value] of [[0, 'excluded'], [2, 'included']] as const) {
+      fireEvent.doubleClick(screen.getByTestId(`cell-box-${index}-key`))
+      const editor = screen.getByTestId(`cell-${index}-key`)
+      fireEvent.change(editor, { target: { value } })
+      fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' })
+    }
+
+    await openGitHub()
+    const save = screen.getByRole('button', { name: 'Save GitHub fixture' })
+    await user.click(save)
+    const exclude = screen.getAllByRole('button', { name: 'この変更を保存対象から外す' })
+    expect(exclude).toHaveLength(2)
+    await user.click(exclude[0])
+    await waitFor(() => expect(screen.getByLabelText('YAMLの差分')).not.toHaveTextContent('excluded'))
+    await user.click(screen.getByRole('button', { name: '変更を確認して保存' }))
+    expect(commit).toHaveBeenCalledWith(expect.objectContaining({
+      expectedSha: 'partial-sha',
+      content: '- name: Remote\n  rows:\n    - key: first\n    - key: keep\n    - key: included\n',
+    }))
+    expect(screen.getByTestId('cell-display-0-key')).toHaveTextContent('excluded')
+    const unload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+
+    await user.click(save)
+    const nextDiff = screen.getByLabelText('YAMLの差分')
+    expect(nextDiff).toHaveTextContent('+ - key: excluded')
+    expect(nextDiff).not.toHaveTextContent('+ - key: included')
+  })
+
   it('supports workbook history buttons and shortcuts outside editable fields', async () => {
     const user = userEvent.setup()
     render(<App />)
