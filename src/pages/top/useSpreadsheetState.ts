@@ -67,7 +67,7 @@ type UseSpreadsheetState = {
     _content: string,
     _options?: { successNotice?: LocalizedText; errorNoticePrefix?: LocalizedText },
   ) => Promise<boolean>
-  handleFileUpload: (_event: React.ChangeEvent<HTMLInputElement>) => void
+  handleFileUpload: (_event: React.ChangeEvent<HTMLInputElement>, _onLoaded?: () => void) => void
   handleDownloadYaml: () => void
   handleCopyYaml: () => Promise<void>
   bulkValue: string

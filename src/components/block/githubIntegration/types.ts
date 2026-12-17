@@ -8,15 +8,10 @@ export type LoadedFileInfo = {
   branch: string
   filePath: string
   mode: IntegrationMode
+  sha?: string | null
 }
 
-export type YamlContentPayload = {
-  yaml: string
-  repository: GithubRepositoryCoordinates
-  branch: string
-  filePath: string
-  mode: IntegrationMode
-}
+export type YamlContentPayload = LoadedFileInfo & { yaml: string }
 
 export type LocalizedNotice = {
   tone: 'success' | 'error'

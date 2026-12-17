@@ -20,6 +20,7 @@ export type GithubRepositoryAccessErrorCode =
   | 'tree-fetch-failed'
   | 'file-fetch-failed'
   | 'file-update-failed'
+  | 'file-update-conflict'
   | 'invalid-blob-url'
   | 'invalid-pull-request-url'
   | 'pull-request-fetch-failed'
@@ -66,4 +67,5 @@ export type RepositoryFileUpdateParams = {
   filePath: string
   content: string
   commitMessage: string
+  expectedSha: string | null
 }

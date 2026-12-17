@@ -207,6 +207,24 @@ vi.mock('../../../utils/navigation', () => ({
   redirectToTop: vi.fn(),
 }))
 
+vi.mock('../../../services/githubRepositoryAccessService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../services/githubRepositoryAccessService')>(),
+  commitRepositoryFileUpdate: vi.fn(),
+}))
+
+vi.mock('../../../components/block/GithubIntegrationPanel', () => ({
+  default: (props: React.ComponentProps<typeof import('../../../components/block/GithubIntegrationPanel').default>) => (
+    <>
+      <button type="button" onClick={() => props.onYamlContentLoaded?.({
+        yaml: '- name: Remote\n  rows:\n    - key: remote\n', repository: { owner: 'test', repository: 'fixtures' },
+        branch: 'main', filePath: 'test.yaml', mode: 'repository', sha: 'loaded-sha',
+      })}>Load GitHub fixture</button>
+      {props.lastLoadedFileInfo && <button type="button" onClick={props.onSaveLastLoadedFile}>Save GitHub fixture</button>}
+    </>
+  ),
+}))
+
+import { commitRepositoryFileUpdate } from '../../../services/githubRepositoryAccessService'
 import App from '../App'
 
 const writeTextMock = vi.fn(async (_text: string) => undefined)
@@ -237,6 +255,43 @@ beforeEach(() => {
 })
 
 describe('App', () => {
+  it('advances the GitHub save SHA and disconnects after importing a local workbook', async () => {
+    const user = userEvent.setup()
+    setAuthSession({ ...defaultAuthSession, loginMode: 'github', accessToken: 'fake-token' })
+    localStorage.setItem('gridelle/loginMode', 'github')
+    const commit = vi.mocked(commitRepositoryFileUpdate)
+    let finishPendingSave: (_sha: string) => void = () => undefined
+    const pendingSave = new Promise<string>((resolve) => { finishPendingSave = resolve })
+    commit.mockReset().mockResolvedValueOnce('first-save-sha').mockResolvedValueOnce('second-save-sha')
+      .mockReturnValueOnce(pendingSave)
+    render(<App />)
+
+    const openGitHub = async () => {
+      await user.click(screen.getByTestId('menu-tab-file'))
+      await user.click(screen.getByRole('button', { name: 'GitHubファイル連携' }))
+    }
+    await openGitHub()
+    await user.click(screen.getByRole('button', { name: 'Load GitHub fixture' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await openGitHub()
+    const save = screen.getByRole('button', { name: 'Save GitHub fixture' })
+    await user.click(save)
+    await user.click(save)
+    expect(commit).toHaveBeenNthCalledWith(1, expect.objectContaining({ expectedSha: 'loaded-sha' }))
+    expect(commit).toHaveBeenNthCalledWith(2, expect.objectContaining({ expectedSha: 'first-save-sha' }))
+    await user.click(save)
+    expect(commit).toHaveBeenNthCalledWith(3, expect.objectContaining({ expectedSha: 'second-save-sha' }))
+
+    await user.click(screen.getByRole('button', { name: '閉じる' }))
+    await user.click(screen.getByTestId('menu-tab-file'))
+    await user.click(screen.getByTestId('open-yaml-panel'))
+    await user.upload(screen.getByLabelText('YAMLファイルを読み込む'), new File(['- name: Local\n  rows:\n    - key: local\n'], 'local.yaml'))
+    expect(await screen.findByTestId('cell-display-0-key')).toHaveTextContent('local')
+    await act(async () => finishPendingSave('old-workbook-sha'))
+    await user.click(screen.getByRole('button', { name: '閉じる' }))
+    await openGitHub()
+    expect(screen.queryByRole('button', { name: 'Save GitHub fixture' })).not.toBeInTheDocument()
+  })
   it('supports workbook history buttons and shortcuts outside editable fields', async () => {
     const user = userEvent.setup()
     render(<App />)

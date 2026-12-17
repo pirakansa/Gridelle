@@ -36,6 +36,7 @@ export default function App(): React.ReactElement {
   const [isYamlInputOpen, setYamlInputOpen] = React.useState<boolean>(false)
   const [isGithubIntegrationOpen, setGithubIntegrationOpen] = React.useState<boolean>(false)
   const [githubRepositoryUrl, setGithubRepositoryUrl] = React.useState<string>('')
+  const latestGithubFile = React.useRef<GithubIntegrationLoadedFileInfo | null>(null)
   const [githubLastLoadedFile, setGithubLastLoadedFile] = React.useState<GithubIntegrationLoadedFileInfo | null>(null)
   const [isGithubSaveInProgress, setGithubSaveInProgress] = React.useState<boolean>(false)
   const [githubSaveNotice, setGithubSaveNotice] = React.useState<GithubIntegrationSaveNotice | null>(null)
@@ -133,6 +134,7 @@ export default function App(): React.ReactElement {
         if (!loaded) {
           return
         }
+        latestGithubFile.current = info
         setGithubLastLoadedFile(info)
         setGithubSaveNotice(null)
         closeGithubIntegration()
@@ -143,8 +145,18 @@ export default function App(): React.ReactElement {
     [closeGithubIntegration, setGithubLastLoadedFile, spreadsheet],
   )
 
+  // Function Header: Disconnect the repository target after a successful local import.
+  const handleLocalFileUpload = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    spreadsheet.handleFileUpload(event, () => {
+      latestGithubFile.current = null
+      setGithubLastLoadedFile(null)
+      setGithubSaveNotice(null)
+    })
+  }, [spreadsheet])
+
   const handleGithubFileSave = React.useCallback(async () => {
-    if (!githubLastLoadedFile || githubLastLoadedFile.mode !== 'repository') {
+    const loadedFile = latestGithubFile.current
+    if (!loadedFile || loadedFile.mode !== 'repository' || isGithubSaveInProgress) {
       return
     }
 
@@ -153,13 +165,20 @@ export default function App(): React.ReactElement {
 
     try {
       const save = spreadsheet.captureSave()
-      await commitRepositoryFileUpdate({
-        repository: githubLastLoadedFile.repository,
-        branch: githubLastLoadedFile.branch,
-        filePath: githubLastLoadedFile.filePath,
+      const sha = await commitRepositoryFileUpdate({
+        repository: loadedFile.repository,
+        branch: loadedFile.branch,
+        filePath: loadedFile.filePath,
         content: save.content,
+        expectedSha: loadedFile.sha ?? null,
         commitMessage: DEFAULT_GITHUB_COMMIT_MESSAGE,
       })
+      if (latestGithubFile.current !== loadedFile) {
+        return
+      }
+      const updatedFile = { ...loadedFile, sha }
+      latestGithubFile.current = updatedFile
+      setGithubLastLoadedFile(updatedFile)
       save.markSaved()
       setGithubSaveNotice({
         tone: 'success',
@@ -169,6 +188,9 @@ export default function App(): React.ReactElement {
         },
       })
     } catch (error) {
+      if (latestGithubFile.current !== loadedFile) {
+        return
+      }
       if (error instanceof GithubRepositoryAccessError) {
         setGithubSaveNotice({
           tone: 'error',
@@ -189,7 +211,7 @@ export default function App(): React.ReactElement {
     } finally {
       setGithubSaveInProgress(false)
     }
-  }, [githubLastLoadedFile, spreadsheet])
+  }, [isGithubSaveInProgress, spreadsheet])
 
   const handleLogout = React.useCallback(async () => {
     if (isLoggingOut || !spreadsheet.confirmDiscardChanges()) {
@@ -345,7 +367,7 @@ export default function App(): React.ReactElement {
             notice={spreadsheet.notice}
             onChange={spreadsheet.setYamlBuffer}
             onApply={spreadsheet.applyYamlBuffer}
-            onFileUpload={spreadsheet.handleFileUpload}
+            onFileUpload={handleLocalFileUpload}
             onDownload={spreadsheet.handleDownloadYaml}
             onCopy={spreadsheet.handleCopyYaml}
             onCreateNew={handleCreateNewYaml}

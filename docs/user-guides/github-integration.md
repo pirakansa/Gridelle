@@ -12,7 +12,9 @@ The integration panel keeps the last loaded file metadata so the top page can re
 
 ## Commit Flow
 
-When the user has collaborator access and a file was loaded from GitHub, Gridelle can write the current YAML workbook back to the same repository path as a new commit.
+When the user has collaborator access and a file was loaded in repository mode, Gridelle can write the current YAML workbook back to the same repository path as a new commit.
+
+Gridelle checks that the file on GitHub matches the version you loaded or last saved. If the file changed or is no longer at that path, Gridelle stops the save and keeps your edits open. Download your edited YAML before reloading the latest version, then reconcile your changes and try saving again.
 
 The service layer for these operations lives under `src/services/githubRepositoryAccess/` and `src/services/githubRepositoryAccessService.ts`. Page components should call those services instead of directly handling Octokit request details.
 

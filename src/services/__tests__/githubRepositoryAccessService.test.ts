@@ -178,6 +178,7 @@ describe('githubRepositoryAccessService', () => {
               type: 'file',
               content: base64,
               encoding: 'base64',
+              sha: 'sha-loaded',
             },
           }),
         },
@@ -194,7 +195,7 @@ describe('githubRepositoryAccessService', () => {
       path: 'table.yaml',
       ref: 'main',
     })
-    expect(content).toBe('yaml: 42\n')
+    expect(content).toEqual({ content: 'yaml: 42\n', sha: 'sha-loaded' })
   })
 
   it('throws error when repository file is missing', async () => {
@@ -284,6 +285,7 @@ describe('githubRepositoryAccessService', () => {
               type: 'file',
               content: base64,
               encoding: 'base64',
+              sha: 'sha-loaded',
             },
           }),
         },
@@ -321,6 +323,7 @@ describe('githubRepositoryAccessService', () => {
               type: 'file',
               content: base64,
               encoding: 'base64',
+              sha: 'sha-loaded',
             },
           }),
         },
@@ -434,7 +437,7 @@ describe('githubRepositoryAccessService', () => {
               sha: 'sha-old',
             },
           }),
-          createOrUpdateFileContents: vi.fn().mockResolvedValue({ status: 201 }),
+          createOrUpdateFileContents: vi.fn().mockResolvedValue({ data: { content: { sha: 'sha-new' } } }),
         },
       },
     }
@@ -448,8 +451,9 @@ describe('githubRepositoryAccessService', () => {
         filePath: 'table.yaml',
         content: 'key: value\n',
         commitMessage: 'Update',
+        expectedSha: 'sha-old',
       }),
-    ).resolves.toBeUndefined()
+    ).resolves.toBe('sha-new')
 
     expect(octokit.rest.repos.getContent).toHaveBeenCalledWith({
       owner: 'gridelle',
@@ -466,6 +470,42 @@ describe('githubRepositoryAccessService', () => {
       content: Buffer.from('key: value\n', 'utf-8').toString('base64'),
       sha: 'sha-old',
     })
+  })
+
+  it.each([null, 'sha-stale'])('does not write without a matching loaded SHA (%s)', async (expectedSha) => {
+    const repos = {
+      getContent: vi.fn().mockResolvedValue({ data: { type: 'file', sha: 'sha-remote' } }),
+      createOrUpdateFileContents: vi.fn(),
+    }
+    vi.mocked(createOctokitClient).mockReturnValue({ rest: { repos } } as never)
+
+    await expect(commitRepositoryFileUpdate({
+      repository: { owner: 'gridelle', repository: 'app' },
+      branch: 'main',
+      filePath: 'table.yaml',
+      content: 'local: edited',
+      commitMessage: 'Update',
+      expectedSha,
+    })).rejects.toMatchObject({ code: 'file-update-conflict' })
+    expect(repos.createOrUpdateFileContents).not.toHaveBeenCalled()
+  })
+
+  it('rejects a concurrent change reported by the write request', async () => {
+    const repos = {
+      getContent: vi.fn().mockResolvedValue({ data: { type: 'file', sha: 'sha-old' } }),
+      createOrUpdateFileContents: vi.fn().mockRejectedValue({ status: 409 }),
+    }
+    vi.mocked(createOctokitClient).mockReturnValue({ rest: { repos } } as never)
+
+    await expect(commitRepositoryFileUpdate({
+      repository: { owner: 'gridelle', repository: 'app' },
+      branch: 'main',
+      filePath: 'table.yaml',
+      content: 'local: edited',
+      commitMessage: 'Update',
+      expectedSha: 'sha-old',
+    })).rejects.toMatchObject({ code: 'file-update-conflict' })
+    expect(repos.createOrUpdateFileContents).toHaveBeenCalledOnce()
   })
 
   it('throws when file update fails with unauthorized error', async () => {
@@ -492,6 +532,7 @@ describe('githubRepositoryAccessService', () => {
         filePath: 'table.yaml',
         content: 'key: value\n',
         commitMessage: 'Update',
+        expectedSha: 'sha-old',
       }),
     ).rejects.toMatchObject({ code: 'unauthorized' })
   })
