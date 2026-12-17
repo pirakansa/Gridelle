@@ -33,7 +33,6 @@ const DEFAULT_GITHUB_COMMIT_MESSAGE = 'Update'
 // Function Header: Composes the top page using modular sub-components wired to state hooks.
 export default function App(): React.ReactElement {
   const authClient = React.useMemo(() => getAuthClient(), [])
-  const spreadsheet = useSpreadsheetState()
   const [isYamlInputOpen, setYamlInputOpen] = React.useState<boolean>(false)
   const [isGithubIntegrationOpen, setGithubIntegrationOpen] = React.useState<boolean>(false)
   const [githubRepositoryUrl, setGithubRepositoryUrl] = React.useState<string>('')
@@ -43,6 +42,7 @@ export default function App(): React.ReactElement {
   const [loginMode, setLoginModeState] = React.useState<LoginMode | null>(() => getLoginMode())
   const [currentUser, setCurrentUser] = React.useState<AuthUser | null>(null)
   const [isLoggingOut, setLoggingOut] = React.useState<boolean>(false)
+  const spreadsheet = useSpreadsheetState(isLoggingOut)
   const [logoutError, setLogoutError] = React.useState<string | null>(null)
   const [menuHeaderHeight, setMenuHeaderHeight] = React.useState<number>(0)
   const [windowHeight, setWindowHeight] = React.useState<number>(() => {
@@ -120,7 +120,7 @@ export default function App(): React.ReactElement {
   const handleGithubYamlLoaded = React.useCallback(
     async ({ yaml, ...info }: GithubIntegrationLoadedFileInfo & { yaml: string }) => {
       try {
-        await spreadsheet.ingestYamlContent(yaml, {
+        const loaded = await spreadsheet.ingestYamlContent(yaml, {
           successNotice: createLocalizedText(
             `GitHubから ${info.filePath} を読み込みました。`,
             `Loaded ${info.filePath} from GitHub.`,
@@ -130,6 +130,9 @@ export default function App(): React.ReactElement {
             'Failed to parse the GitHub file',
           ),
         })
+        if (!loaded) {
+          return
+        }
         setGithubLastLoadedFile(info)
         setGithubSaveNotice(null)
         closeGithubIntegration()
@@ -149,13 +152,15 @@ export default function App(): React.ReactElement {
     setGithubSaveInProgress(true)
 
     try {
+      const save = spreadsheet.captureSave()
       await commitRepositoryFileUpdate({
         repository: githubLastLoadedFile.repository,
         branch: githubLastLoadedFile.branch,
         filePath: githubLastLoadedFile.filePath,
-        content: spreadsheet.tableYaml,
+        content: save.content,
         commitMessage: DEFAULT_GITHUB_COMMIT_MESSAGE,
       })
+      save.markSaved()
       setGithubSaveNotice({
         tone: 'success',
         message: {
@@ -184,10 +189,10 @@ export default function App(): React.ReactElement {
     } finally {
       setGithubSaveInProgress(false)
     }
-  }, [githubLastLoadedFile, spreadsheet.tableYaml])
+  }, [githubLastLoadedFile, spreadsheet])
 
   const handleLogout = React.useCallback(async () => {
-    if (isLoggingOut) {
+    if (isLoggingOut || !spreadsheet.confirmDiscardChanges()) {
       return
     }
 
@@ -205,9 +210,12 @@ export default function App(): React.ReactElement {
     } finally {
       setLoggingOut(false)
     }
-  }, [authClient, isLoggingOut, setLoginModeState])
+  }, [authClient, isLoggingOut, setLoginModeState, spreadsheet])
 
   const handleCreateNewYaml = React.useCallback(() => {
+    if (!spreadsheet.confirmDiscardChanges('draft')) {
+      return
+    }
     const template = [
       '- name: "Sheet 1"',
       '  rows:',
@@ -240,7 +248,7 @@ export default function App(): React.ReactElement {
     return Math.max(windowHeight - menuHeaderHeight, 0)
   }, [menuHeaderHeight, windowHeight])
   return (
-    <div className={layoutTheme.pageShell} data-login-mode={loginMode ?? 'none'}>
+    <div className={layoutTheme.pageShell} data-login-mode={loginMode ?? 'none'} inert={isLoggingOut}>
       <MenuHeader
         history={spreadsheet.history}
         onHeightChange={setMenuHeaderHeight}

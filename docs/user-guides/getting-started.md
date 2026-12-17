@@ -46,6 +46,13 @@ text-editing shortcuts still apply.
 Gridelle keeps up to 30 workbook edits in memory. Loading or applying YAML
 starts a new history.
 
+## Unsaved Changes
+
+Gridelle asks for confirmation when you try to reload or close the page, log
+out, or load a different YAML file while you have unsaved changes. Export the
+workbook as a YAML file or save it to GitHub to keep the current workbook. If
+you edited the YAML draft, apply it to the workbook before exporting or saving.
+
 ## Quality Gates
 
 Run the same checks enforced in CI before opening a pull request:

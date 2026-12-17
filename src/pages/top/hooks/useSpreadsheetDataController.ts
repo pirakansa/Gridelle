@@ -1,5 +1,6 @@
 // File Header: Hook responsible for spreadsheet data state and YAML/column operations.
 import React from 'react'
+import { useI18n } from '../../../utils/i18n'
 import {
   stringifyWorkbook,
   parseWorkbook,
@@ -29,7 +30,9 @@ type UseSpreadsheetDataController = {
   notice: Notice | null
   setNotice: React.Dispatch<React.SetStateAction<Notice | null>>
   yamlBuffer: string
-  setYamlBuffer: React.Dispatch<React.SetStateAction<string>>
+  setYamlBuffer: (_value: string) => void
+  confirmDiscardChanges: (_scope?: 'all' | 'workbook' | 'draft') => boolean
+  captureSave: () => { content: string; markSaved: () => void }
   tableYaml: string
   sheets: TableSheet[]
   activeSheetIndex: number
@@ -52,7 +55,7 @@ type UseSpreadsheetDataController = {
       successNotice?: LocalizedText
       errorNoticePrefix?: LocalizedText
     },
-  ) => Promise<void>
+  ) => Promise<boolean>
   handleFileUpload: (_event: React.ChangeEvent<HTMLInputElement>) => void
   handleDownloadYaml: () => void
   handleCopyYaml: () => Promise<void>
@@ -131,7 +134,12 @@ export const useSpreadsheetDataController = (
   }, [initialSheets])
 
   const [notice, setNotice] = React.useState<Notice | null>(null)
-  const [yamlBuffer, setYamlBuffer] = React.useState<string>(persistenceDefaults.initialYamlBuffer)
+  const { select } = useI18n()
+  const [yamlDraft, setYamlDraft] = React.useState<string | null>(() =>
+    persistenceDefaults.initialTableYaml === persistenceDefaults.initialYamlBuffer
+      ? null
+      : persistenceDefaults.initialYamlBuffer,
+  )
 
   const {
     history,
@@ -157,12 +165,64 @@ export const useSpreadsheetDataController = (
   const sheetsMemo = React.useMemo(() => sheets.map(stripSheetState), [sheets])
   const [tableYaml, setTableYaml] = React.useState<string>(persistenceDefaults.initialTableYaml)
 
+  const [savedSheets, setSavedSheets] = React.useState(sheets)
+  const saveSequence = React.useRef(0)
+  const lastSavedSequence = React.useRef(0)
+  const yamlBuffer = yamlDraft ?? tableYaml
+  const workbookDirty = sheets !== savedSheets
+  const draftDirty = yamlDraft !== null
+  const hasUnsavedChanges = workbookDirty || draftDirty
+
+  // Function Header: Ask before an action discards workbook edits or unapplied YAML.
+  const confirmDiscardChanges = React.useCallback((scope: 'all' | 'workbook' | 'draft' = 'all') => {
+    const dirty = scope === 'workbook' ? workbookDirty : scope === 'draft' ? draftDirty : hasUnsavedChanges
+    return !dirty || window.confirm(select(
+      '未保存の変更があります。変更を破棄して続行しますか？',
+      'You have unsaved changes. Discard them and continue?',
+    ))
+  }, [draftDirty, hasUnsavedChanges, select, workbookDirty])
+  const latestConfirmDiscard = React.useRef(confirmDiscardChanges)
+  React.useLayoutEffect(() => {
+    latestConfirmDiscard.current = confirmDiscardChanges
+  }, [confirmDiscardChanges])
+
+  React.useEffect(() => {
+    if (!hasUnsavedChanges) {
+      return
+    }
+    // Function Header: Request the browser's native navigation warning.
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => window.removeEventListener('beforeunload', beforeUnload)
+  }, [hasUnsavedChanges])
+
+  // Function Header: Save the exact workbook snapshot captured for export.
+  const captureSave = React.useCallback(() => {
+    const sequence = ++saveSequence.current
+    return {
+      content: stringifyWorkbook(sheetsMemo),
+      markSaved: () => {
+        if (sequence > lastSavedSequence.current) {
+          lastSavedSequence.current = sequence
+          setSavedSheets(sheets)
+        }
+      },
+    }
+  }, [sheets, sheetsMemo])
+
+  // Function Header: Keep unapplied text separate from generated workbook YAML.
+  const setYamlBuffer = React.useCallback((value: string) => {
+    setYamlDraft(value === tableYaml ? null : value)
+  }, [tableYaml])
+
   React.useEffect(() => {
     let cancelled = false
 
     if (sheetsMemo.length === 0) {
       setTableYaml('[]\n')
-      setYamlBuffer('[]\n')
       return
     }
 
@@ -170,21 +230,19 @@ export const useSpreadsheetDataController = (
       .then((yaml) => {
         if (!cancelled) {
           setTableYaml(yaml)
-          setYamlBuffer(yaml)
         }
       })
       .catch(() => {
         if (!cancelled) {
           const fallbackYaml = stringifyWorkbook(sheetsMemo)
           setTableYaml(fallbackYaml)
-          setYamlBuffer(fallbackYaml)
         }
       })
 
     return () => {
       cancelled = true
     }
-  }, [sheetsMemo, setYamlBuffer])
+  }, [sheetsMemo])
 
   React.useEffect(() => {
     writePersistedValue(TABLE_STORAGE_KEY, tableYaml)
@@ -198,11 +256,9 @@ export const useSpreadsheetDataController = (
     async (
       content: string,
       options?: { successNotice?: LocalizedText; errorNoticePrefix?: LocalizedText },
-    ): Promise<void> => {
-      const requestId = Date.now()
-      parseRequestIdRef.current = requestId
-      setYamlBuffer(content)
-      setNotice({ text: createLocalizedText('YAMLを解析しています…', 'Parsing YAML…'), tone: 'success' })
+      source: 'import' | 'editor' = 'import',
+    ): Promise<boolean> => {
+      const requestId = ++parseRequestIdRef.current
 
       try {
         const parsedSheets = await parseWorkbookAsync(content, {
@@ -212,17 +268,28 @@ export const useSpreadsheetDataController = (
         })
 
         if (parseRequestIdRef.current !== requestId) {
-          return
+          return false
+        }
+        if (!latestConfirmDiscard.current(source === 'import' ? 'all' : 'workbook')) {
+          return false
         }
 
         const parsed = createSheetState(parsedSheets)
         replaceSheets(parsed)
+        if (source === 'import') {
+          lastSavedSequence.current = ++saveSequence.current
+          setSavedSheets(parsed)
+          setYamlDraft(null)
+        } else {
+          setYamlDraft((draft) => draft === content ? null : draft)
+        }
         setNotice({
           text:
             options?.successNotice ??
             createLocalizedText('YAMLをテーブルに反映しました。', 'Applied the YAML to the table.'),
           tone: 'success',
         })
+        return true
       } catch (error) {
         if (parseRequestIdRef.current !== requestId) {
           throw error
@@ -238,14 +305,17 @@ export const useSpreadsheetDataController = (
         throw error
       }
     },
-    [parseHooks, parseRequestIdRef, replaceSheets, setNotice, setYamlBuffer],
+    [parseHooks, replaceSheets],
   )
 
   const applyYamlBuffer = React.useCallback((): void => {
-    void parseAndApplyYaml(yamlBuffer).catch(() => {
+    if (yamlDraft === null) {
+      return
+    }
+    void parseAndApplyYaml(yamlDraft, undefined, 'editor').catch(() => {
       // Error notice already handled inside parseAndApplyYaml.
     })
-  }, [parseAndApplyYaml, yamlBuffer])
+  }, [parseAndApplyYaml, yamlDraft])
 
   const handleFileUpload = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>): void => {
@@ -283,9 +353,11 @@ export const useSpreadsheetDataController = (
   )
 
   const handleDownloadYaml = React.useCallback((): void => {
-    downloadTextFile('table.yaml', tableYaml)
+    const save = captureSave()
+    downloadTextFile('table.yaml', save.content)
+    save.markSaved()
     setNotice({ text: createLocalizedText('table.yaml をダウンロードしました。', 'Downloaded table.yaml.'), tone: 'success' })
-  }, [tableYaml])
+  }, [captureSave])
 
   const handleCopyYaml = React.useCallback(async (): Promise<void> => {
     try {
@@ -331,6 +403,8 @@ export const useSpreadsheetDataController = (
     yamlBuffer,
     setYamlBuffer,
     tableYaml,
+    confirmDiscardChanges,
+    captureSave,
     history,
     sheets: sheetsMemo,
     activeSheetIndex,

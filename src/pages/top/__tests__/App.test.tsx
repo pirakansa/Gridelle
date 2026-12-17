@@ -355,8 +355,14 @@ describe('App', () => {
 
     const textarea = (await screen.findByTestId('yaml-textarea')) as HTMLTextAreaElement
     fireEvent.change(textarea, { target: { value: 'dummy' } })
+    const confirm = vi.spyOn(window, 'confirm')
+    confirm.mockReturnValueOnce(false).mockReturnValueOnce(true)
 
     await user.click(screen.getByTestId('yaml-create-new'))
+    expect(textarea.value).toBe('dummy')
+
+    await user.click(screen.getByTestId('yaml-create-new'))
+    confirm.mockRestore()
 
     await waitFor(() => {
       expect(textarea.value).toContain('name: "Sheet 1"')
