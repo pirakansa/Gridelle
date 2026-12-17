@@ -14,6 +14,8 @@ The integration panel keeps the last loaded file metadata so the top page can re
 
 When the user has collaborator access and a file was loaded in repository mode, Gridelle can write the current YAML workbook back to the same repository path as a new commit.
 
+Choose **Save to GitHub** to compare the version you loaded or last saved with the YAML you are about to save. The preview shows additions with a plus sign and removals with a minus sign. Check the destination repository, branch, and file path, then confirm to create the commit. Cancel to return to the GitHub panel.
+
 Gridelle checks that the file on GitHub matches the version you loaded or last saved. If the file changed or is no longer at that path, Gridelle stops the save and keeps your edits open. Download your edited YAML before reloading the latest version, then reconcile your changes and try saving again.
 
 The service layer for these operations lives under `src/services/githubRepositoryAccess/` and `src/services/githubRepositoryAccessService.ts`. Page components should call those services instead of directly handling Octokit request details.
