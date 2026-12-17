@@ -242,6 +242,7 @@ export default function App(): React.ReactElement {
   return (
     <div className={layoutTheme.pageShell} data-login-mode={loginMode ?? 'none'}>
       <MenuHeader
+        history={spreadsheet.history}
         onHeightChange={setMenuHeaderHeight}
         onYamlInputClick={openYamlInput}
         onGithubIntegrationClick={openGithubIntegration}

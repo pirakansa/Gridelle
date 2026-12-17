@@ -1,4 +1,5 @@
 // File Header: Application menu combining global controls with spreadsheet utilities.
+import type { WorkbookHistory } from '../../pages/top/hooks/internal/useWorkbookHistory'
 import React from 'react'
 import type { Notice, SelectionRange } from '../../pages/top/types'
 import type { LoginMode } from '../../services/auth'
@@ -24,6 +25,7 @@ type Props = {
   sheetNames: string[]
   currentSheetName: string
   columns: string[]
+  history: WorkbookHistory
   onAddRow: () => void
   onInsertRowBelowSelection: () => void
   onMoveSelectedRowsUp: () => void
@@ -74,6 +76,7 @@ export default function MenuHeader({
   sheetNames,
   currentSheetName,
   columns,
+  history,
   onAddRow,
   onInsertRowBelowSelection,
   onMoveSelectedRowsUp,
@@ -172,6 +175,12 @@ export default function MenuHeader({
             <span className="text-sm font-semibold text-white">{workbookTitle}</span>
           </div>
           <div className="flex items-center gap-3">
+            <button type="button" className="text-sm disabled:opacity-50" disabled={!history.canUndo} onClick={history.undo}>
+              {select('元に戻す', 'Undo')}
+            </button>
+            <button type="button" className="text-sm disabled:opacity-50" disabled={!history.canRedo} onClick={history.redo}>
+              {select('やり直す', 'Redo')}
+            </button>
             <LanguageToggleButton className="border-white/30 bg-white/10 text-white hover:bg-white/20 focus-visible:outline-white" />
           </div>
         </div>

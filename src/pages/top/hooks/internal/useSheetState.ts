@@ -1,10 +1,11 @@
+// File Header: Workbook sheet operations.
+import { useWorkbookHistory, type WorkbookHistory } from './useWorkbookHistory'
 import React from 'react'
 import { cloneRow, deriveColumns, type TableRow, type TableSheet, createCell } from '../../../../services/workbookService'
 import { createEmptyRow } from '../../utils/spreadsheetTableUtils'
 import { createLocalizedText, type Notice } from '../../types'
 import {
   arraysEqual,
-  cloneRows,
   createSheetState,
   generateNextColumnKey,
   generateSheetName,
@@ -18,6 +19,7 @@ export type UseSheetStateOptions = {
 }
 
 export type UseSheetStateResult = {
+  history: WorkbookHistory
   sheets: SheetState[]
   activeSheetIndex: number
   setActiveSheetIndex: React.Dispatch<React.SetStateAction<number>>
@@ -35,17 +37,34 @@ export type UseSheetStateResult = {
   replaceSheets: (_next: SheetState[]) => void
 }
 
+// Function Header: Compare cloned rows without traversing nested or recursive YAML aliases.
+// cloneRow copies the args object but preserves the references of its values.
+function rowsEqual(previous: TableRow, next: TableRow): boolean {
+  const keys = Object.keys(previous)
+  if (!arraysEqual(keys, Object.keys(next))) {
+    return false
+  }
+  return keys.every((key) => {
+    const a = previous[key]
+    const b = next[key]
+    if (a.value !== b.value || a.color !== b.color || a.bgColor !== b.bgColor || a.func?.name !== b.func?.name) {
+      return false
+    }
+    const left = a.func?.args
+    const right = b.func?.args
+    if (!left || !right) {
+      return left === right
+    }
+    const names = Object.keys(left)
+    return arraysEqual(names, Object.keys(right)) && names.every((name) => Object.is(left[name], right[name]))
+  })
+}
+
+// Function Header: Apply sheet edits to the workbook.
 export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions): UseSheetStateResult {
   const baseSheets = React.useMemo(() => createSheetState(initialSheets), [initialSheets])
-  const [sheets, setSheets] = React.useState<SheetState[]>(baseSheets)
-  const [activeSheetIndex, setActiveSheetIndex] = React.useState<number>(0)
-
-  const replaceSheets = React.useCallback(
-    (nextSheets: SheetState[]) => {
-      setSheets(nextSheets)
-    },
-    [],
-  )
+  const { sheets, setSheets, activeSheetIndex, setActiveSheetIndex, replaceSheets, history } =
+    useWorkbookHistory(baseSheets)
 
   const activeSheet = sheets[activeSheetIndex] ?? sheets[0] ?? {
     name: 'Sheet 1',
@@ -71,7 +90,7 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
       next[targetIndex] = { ...targetSheet, columnOrder: nextOrder }
       return next
     })
-  }, [activeSheetIndex, derivedColumns])
+  }, [activeSheetIndex, derivedColumns, setSheets])
 
   const columnOrder = activeSheet.columnOrder.length
     ? activeSheet.columnOrder
@@ -86,7 +105,17 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
           return current
         }
         const targetIndex = Math.min(activeSheetIndex, current.length - 1)
-        const updatedRows = cloneRows(nextRows)
+        const previous = current[targetIndex].rows
+        const updatedRows = nextRows.map((row, index) => {
+          const old = previous[index]
+          if (old === row || (old && rowsEqual(old, row))) {
+            return old
+          }
+          return cloneRow(row)
+        })
+        if (previous.length === updatedRows.length && updatedRows.every((row, i) => row === previous[i])) {
+          return current
+        }
         const nextColumns = deriveColumns(updatedRows)
         didUpdate = true
         return current.map((sheet, index) =>
@@ -103,7 +132,7 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
         setNotice(null)
       }
     },
-    [activeSheetIndex, setNotice],
+    [activeSheetIndex, setNotice, setSheets],
   )
 
   const addRow = React.useCallback((): void => {
@@ -148,7 +177,7 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
       setActiveSheetIndex(next.length - 1)
       return next
     })
-  }, [setNotice])
+  }, [setNotice, setActiveSheetIndex, setSheets])
 
   const deleteSheet = React.useCallback((target?: number): void => {
     setSheets((current) => {
@@ -181,7 +210,7 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
       })
       return next
     })
-  }, [activeSheetIndex, setActiveSheetIndex, setNotice])
+  }, [activeSheetIndex, setActiveSheetIndex, setNotice, setSheets])
 
   const renameSheet = React.useCallback(
     (index: number, name: string): void => {
@@ -198,6 +227,9 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
           return current
         }
         const targetIndex = Math.max(0, Math.min(index, current.length - 1))
+        if (current[targetIndex].name === trimmed) {
+          return current
+        }
         const next = current.map((sheet, index) =>
           index === targetIndex
             ? {
@@ -213,7 +245,7 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
         return next
       })
     },
-    [setNotice],
+    [setNotice, setSheets],
   )
 
   const moveColumn = React.useCallback(
@@ -246,7 +278,7 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
         return next
       })
     },
-    [activeSheetIndex, setNotice],
+    [activeSheetIndex, setNotice, setSheets],
   )
 
   const setColumnOrder = React.useCallback(
@@ -259,16 +291,20 @@ export function useSheetState({ initialSheets, setNotice }: UseSheetStateOptions
         const currentOrder = current[targetIndex].columnOrder
         const nextOrder =
           typeof updater === 'function' ? (updater as (_order: string[]) => string[])(currentOrder) : updater
+        if (arraysEqual(currentOrder, nextOrder)) {
+          return current
+        }
         const next = current.map((sheet, index) =>
           index === targetIndex ? { ...sheet, columnOrder: nextOrder } : sheet,
         )
         return next
       })
     },
-    [activeSheetIndex],
+    [activeSheetIndex, setSheets],
   )
 
   return {
+    history,
     sheets,
     activeSheetIndex,
     setActiveSheetIndex,
