@@ -50,7 +50,7 @@ type RepositoryIntegrationServices = {
     _coordinates: GithubRepositoryCoordinates,
     _branchName: string,
     _filePath: string,
-  ) => Promise<string>
+  ) => Promise<{ content: string; sha: string }>
 }
 
 const YAML_EXTENSION_PATTERN = /\.ya?ml$/i
@@ -309,7 +309,7 @@ export default function RepositoryIntegrationSection({
 
       services
         .fetchRepositoryFileContent(repositoryCoordinates, selectedBranch, filePath)
-        .then((content) => {
+        .then(({ content, sha }) => {
           if (!fileRequest.isLatest(requestId)) {
             return
           }
@@ -319,6 +319,7 @@ export default function RepositoryIntegrationSection({
           onFileSelected?.(filePath)
           onYamlContentLoaded?.({
             yaml: content,
+            sha,
             repository: repositoryCoordinates,
             branch: selectedBranch,
             filePath,

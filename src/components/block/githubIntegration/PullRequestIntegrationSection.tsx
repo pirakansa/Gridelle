@@ -36,7 +36,7 @@ type PullRequestIntegrationServices = {
     _coordinates: GithubRepositoryCoordinates,
     _branch: string,
     _filePath: string,
-  ) => Promise<string>
+  ) => Promise<{ content: string; sha: string }>
 }
 
 export default function PullRequestIntegrationSection({
@@ -136,7 +136,7 @@ export default function PullRequestIntegrationSection({
 
       services
         .fetchRepositoryFileContent(pullRequestDetails.head.repository, pullRequestDetails.head.ref, filePath)
-        .then((content) => {
+        .then(({ content, sha }) => {
           if (!fileRequest.isLatest(requestId)) {
             return
           }
@@ -145,6 +145,7 @@ export default function PullRequestIntegrationSection({
           onFileSelected?.(filePath)
           onYamlContentLoaded?.({
             yaml: content,
+            sha,
             repository: pullRequestDetails.head.repository,
             branch: pullRequestDetails.head.ref,
             filePath,

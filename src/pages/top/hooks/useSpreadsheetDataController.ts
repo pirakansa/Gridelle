@@ -58,7 +58,7 @@ type UseSpreadsheetDataController = {
       errorNoticePrefix?: LocalizedText
     },
   ) => Promise<boolean>
-  handleFileUpload: (_event: React.ChangeEvent<HTMLInputElement>) => void
+  handleFileUpload: (_event: React.ChangeEvent<HTMLInputElement>, _onLoaded?: () => void) => void
   handleDownloadYaml: () => void
   handleCopyYaml: () => Promise<void>
   handleCellChange: (_rowIndex: number, _columnKey: string, _value: string) => void
@@ -330,7 +330,7 @@ export const useSpreadsheetDataController = (
   }, [parseAndApplyYaml, yamlDraft])
 
   const handleFileUpload = React.useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>): void => {
+    (event: React.ChangeEvent<HTMLInputElement>, onLoaded?: () => void): void => {
       const input = event.target
       const file = input.files?.[0]
       input.value = ''
@@ -346,6 +346,10 @@ export const useSpreadsheetDataController = (
               'アップロードしたファイルを解析できませんでした',
               'Failed to parse the uploaded file',
             ),
+          }).then((loaded) => {
+            if (loaded) {
+              onLoaded?.()
+            }
           }).catch(() => {
             // Notice already handled in parseAndApplyYaml.
           })

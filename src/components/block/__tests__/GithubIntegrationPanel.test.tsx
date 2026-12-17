@@ -77,7 +77,7 @@ describe('GithubIntegrationPanel', () => {
         { path: 'src/app.yaml', sha: 'sha-2', type: 'blob' },
         { path: 'src', sha: 'sha-dir', type: 'tree' },
       ])
-      fetchFileMock.mockResolvedValue('yaml: 42\n')
+      fetchFileMock.mockResolvedValue({ content: 'yaml: 42\n', sha: 'sha-loaded' })
 
       render(
         <GithubIntegrationPanel
@@ -128,6 +128,7 @@ describe('GithubIntegrationPanel', () => {
       expect(handleFileSelected).toHaveBeenCalledWith('docs/spec.yaml')
       expect(handleYamlLoaded).toHaveBeenCalledWith({
         yaml: 'yaml: 42\n',
+        sha: 'sha-loaded',
         repository: { owner: 'example', repository: 'repo' },
         branch: 'main',
         filePath: 'docs/spec.yaml',
@@ -265,7 +266,7 @@ describe('GithubIntegrationPanel', () => {
       const listBranchesMock = vi.mocked(listRepositoryBranches)
       const fetchTreeMock = vi.mocked(fetchRepositoryTree)
       const fetchFileMock = vi.mocked(fetchRepositoryFileContent)
-      const fileResponse = createDeferred<string>()
+      const fileResponse = createDeferred<Awaited<ReturnType<typeof fetchRepositoryFileContent>>>()
 
       verifyMock.mockResolvedValue({
         repository: { owner: 'example', repository: 'repo' },
@@ -293,7 +294,7 @@ describe('GithubIntegrationPanel', () => {
       expect(await screen.findByRole('button', { name: /develop\.yaml/ })).toBeInTheDocument()
 
       await act(async () => {
-        fileResponse.resolve('stale: true\n')
+        fileResponse.resolve({ content: 'stale: true\n', sha: 'sha-stale' })
         await fileResponse.promise
       })
       expect(handleYamlLoaded).not.toHaveBeenCalled()
@@ -434,7 +435,7 @@ describe('GithubIntegrationPanel', () => {
           { path: 'README.md', sha: 'sha-readme', status: 'modified' },
         ],
       })
-      fetchFileMock.mockResolvedValue('env: pr\n')
+      fetchFileMock.mockResolvedValue({ content: 'env: pr\n', sha: 'sha-pr' })
 
       render(
         <GithubIntegrationPanel
@@ -464,6 +465,7 @@ describe('GithubIntegrationPanel', () => {
       expect(handleFileSelected).toHaveBeenCalledWith('configs/pr.yaml')
       expect(handleYamlContentLoaded).toHaveBeenCalledWith({
         yaml: 'env: pr\n',
+        sha: 'sha-pr',
         repository: { owner: 'fork', repository: 'repo' },
         branch: 'feature/pr',
         filePath: 'configs/pr.yaml',
