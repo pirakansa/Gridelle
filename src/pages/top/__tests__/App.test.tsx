@@ -63,7 +63,7 @@ const authServiceMocks = vi.hoisted(() => {
   return state
 })
 
-vi.mock('../../services/auth', () => {
+vi.mock('../../../services/auth', () => {
   const state = authServiceMocks
 
   const subscribeAuthState = (callbacks: MockAuthCallbacks) => {
@@ -283,6 +283,41 @@ describe('App', () => {
     expect(screen.getByTestId('logout-button')).toBeInTheDocument()
   })
 
+  it('warns when an active cell has an uncommitted change and stops after Escape', () => {
+    render(<App />)
+    const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    fireEvent.doubleClick(screen.getByTestId('cell-box-0-feature'))
+    const editor = screen.getByTestId('cell-0-feature')
+    expect(warns()).toBe(false)
+    fireEvent.change(editor, { target: { value: 'uncommitted edit' } })
+    expect(warns()).toBe(true)
+    fireEvent.keyDown(editor, { key: 'Escape' })
+    expect(warns()).toBe(false)
+  })
+
+  it('suppresses the unload prompt during confirmed logout and restores it on failure', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    let failLogout!: (_error: Error) => void
+    let warnedDuringLogout: boolean | undefined
+    logoutMock.mockImplementationOnce(() => {
+      warnedDuringLogout = warns()
+      return new Promise((_resolve, reject) => { failLogout = reject })
+    })
+    render(<App />)
+    fireEvent.doubleClick(screen.getByTestId('cell-box-0-feature'))
+    fireEvent.change(screen.getByTestId('cell-0-feature'), { target: { value: 'uncommitted edit' } })
+    fireEvent.click(screen.getByTestId('menu-tab-user'))
+    fireEvent.click(screen.getByTestId('logout-button'))
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(warnedDuringLogout).toBe(false)
+    await act(async () => failLogout(new Error('test logout failure')))
+    expect(warns()).toBe(true)
+    confirm.mockRestore()
+    log.mockRestore()
+  })
+
   it('ヘルプタブでバージョン情報を確認できる', () => {
     render(<App />)
     fireEvent.click(screen.getByTestId('menu-tab-help'))
@@ -355,8 +390,14 @@ describe('App', () => {
 
     const textarea = (await screen.findByTestId('yaml-textarea')) as HTMLTextAreaElement
     fireEvent.change(textarea, { target: { value: 'dummy' } })
+    const confirm = vi.spyOn(window, 'confirm')
+    confirm.mockReturnValueOnce(false).mockReturnValueOnce(true)
 
     await user.click(screen.getByTestId('yaml-create-new'))
+    expect(textarea.value).toBe('dummy')
+
+    await user.click(screen.getByTestId('yaml-create-new'))
+    confirm.mockRestore()
 
     await waitFor(() => {
       expect(textarea.value).toContain('name: "Sheet 1"')

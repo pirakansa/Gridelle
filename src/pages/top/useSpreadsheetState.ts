@@ -30,7 +30,11 @@ type UseSpreadsheetState = {
   history: WorkbookHistory
   notice: Notice | null
   yamlBuffer: string
-  setYamlBuffer: React.Dispatch<React.SetStateAction<string>>
+  setYamlBuffer: (_value: string) => void
+  setCellDraftDirty: (_dirty: boolean) => void
+  setUnloadWarningSuppressed: (_suppressed: boolean) => void
+  confirmDiscardChanges: (_scope?: 'all' | 'workbook' | 'draft') => boolean
+  captureSave: () => { content: string; markSaved: () => void }
   tableYaml: string
   sheets: TableSheet[]
   activeSheetIndex: number
@@ -62,7 +66,7 @@ type UseSpreadsheetState = {
   ingestYamlContent: (
     _content: string,
     _options?: { successNotice?: LocalizedText; errorNoticePrefix?: LocalizedText },
-  ) => Promise<void>
+  ) => Promise<boolean>
   handleFileUpload: (_event: React.ChangeEvent<HTMLInputElement>) => void
   handleDownloadYaml: () => void
   handleCopyYaml: () => Promise<void>
@@ -190,7 +194,7 @@ const DEFAULT_SHEETS: TableSheet[] = [
 ]
 
 // Function Header: Provides high-level spreadsheet state by composing specialized hooks.
-export function useSpreadsheetState(): UseSpreadsheetState {
+export function useSpreadsheetState(editingDisabled = false): UseSpreadsheetState {
   const {
     history,
     notice,
@@ -198,6 +202,10 @@ export function useSpreadsheetState(): UseSpreadsheetState {
     yamlBuffer,
     setYamlBuffer,
     tableYaml,
+    captureSave,
+    setCellDraftDirty,
+    setUnloadWarningSuppressed,
+    confirmDiscardChanges,
     sheets,
     activeSheetIndex,
     setActiveSheetIndex,
@@ -289,7 +297,7 @@ export function useSpreadsheetState(): UseSpreadsheetState {
   React.useEffect(() => {
     // Function Header: Keep native shortcuts available to text fields and dialogs.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) {
+      if (editingDisabled || event.defaultPrevented || event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) {
         return
       }
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"]')) {
@@ -303,7 +311,7 @@ export function useSpreadsheetState(): UseSpreadsheetState {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [navigateHistory])
+  }, [editingDisabled, navigateHistory])
 
   const reselectRowRange = React.useCallback(
     (startIndex: number, endIndex: number) => {
@@ -592,6 +600,10 @@ export function useSpreadsheetState(): UseSpreadsheetState {
     yamlBuffer,
     setYamlBuffer,
     tableYaml,
+    captureSave,
+    setCellDraftDirty,
+    setUnloadWarningSuppressed,
+    confirmDiscardChanges,
     sheets,
     activeSheetIndex,
     setActiveSheetIndex,

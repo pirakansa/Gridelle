@@ -23,6 +23,7 @@ type TableRowProps = {
   onPointerEnter: (_rowIndex: number, _columnIndex: number) => void
   onCellClick: (_event: React.MouseEvent<HTMLTableCellElement>, _rowIndex: number, _columnIndex: number) => void
   onCellDoubleClick: (_rowIndex: number, _columnIndex: number) => void
+  onCellDraftChange?: (_dirty: boolean) => void
   onCellChange: (_rowIndex: number, _column: string, _value: string) => void
   onStartFillDrag: (_event: React.PointerEvent<HTMLButtonElement>) => void
   onCellEditorBlur: () => void
@@ -46,6 +47,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(function T
     onCellClick,
     onCellDoubleClick,
     onCellChange,
+    onCellDraftChange,
     onStartFillDrag,
     onCellEditorBlur,
     onCellEditorKeyDown,
@@ -84,6 +86,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(function T
           onCellClick={onCellClick}
           onCellDoubleClick={onCellDoubleClick}
           onCellChange={onCellChange}
+          onCellDraftChange={onCellDraftChange}
           onStartFillDrag={onStartFillDrag}
           onCellEditorBlur={onCellEditorBlur}
           onCellEditorKeyDown={onCellEditorKeyDown}

@@ -31,6 +31,7 @@ type Props = {
   onCellDoubleClick: (_rowIndex: number, _columnIndex: number) => void
   onTableKeyDown: (_event: React.KeyboardEvent<HTMLDivElement>) => void
   onStartFillDrag: (_event: React.PointerEvent<HTMLButtonElement>) => void
+  onCellDraftChange?: (_dirty: boolean) => void
   onCellChange: (_rowIndex: number, _column: string, _value: string) => void
   onPaste: (_event: React.ClipboardEvent<HTMLDivElement>) => void
   onCellEditorBlur: () => void
@@ -56,6 +57,7 @@ export default function SpreadsheetTable({
   onTableKeyDown,
   onStartFillDrag,
   onCellChange,
+  onCellDraftChange,
   onPaste,
   onCellEditorBlur,
   onCellEditorKeyDown,
@@ -212,6 +214,7 @@ export default function SpreadsheetTable({
           onCellClick={onCellClick}
           onCellDoubleClick={onCellDoubleClick}
           onCellChange={onCellChange}
+          onCellDraftChange={onCellDraftChange}
           onStartFillDrag={onStartFillDrag}
           onCellEditorBlur={onCellEditorBlur}
           onCellEditorKeyDown={onCellEditorKeyDown}
