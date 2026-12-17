@@ -31,6 +31,8 @@ type UseSpreadsheetState = {
   notice: Notice | null
   yamlBuffer: string
   setYamlBuffer: (_value: string) => void
+  setCellDraftDirty: (_dirty: boolean) => void
+  setUnloadWarningSuppressed: (_suppressed: boolean) => void
   confirmDiscardChanges: (_scope?: 'all' | 'workbook' | 'draft') => boolean
   captureSave: () => { content: string; markSaved: () => void }
   tableYaml: string
@@ -201,6 +203,8 @@ export function useSpreadsheetState(editingDisabled = false): UseSpreadsheetStat
     setYamlBuffer,
     tableYaml,
     captureSave,
+    setCellDraftDirty,
+    setUnloadWarningSuppressed,
     confirmDiscardChanges,
     sheets,
     activeSheetIndex,
@@ -597,6 +601,8 @@ export function useSpreadsheetState(editingDisabled = false): UseSpreadsheetStat
     setYamlBuffer,
     tableYaml,
     captureSave,
+    setCellDraftDirty,
+    setUnloadWarningSuppressed,
     confirmDiscardChanges,
     sheets,
     activeSheetIndex,

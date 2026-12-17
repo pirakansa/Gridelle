@@ -196,6 +196,7 @@ export default function App(): React.ReactElement {
       return
     }
 
+    spreadsheet.setUnloadWarningSuppressed(true)
     setLoggingOut(true)
     setLogoutError(null)
 
@@ -205,6 +206,7 @@ export default function App(): React.ReactElement {
       setLoginModeState(null)
       setCurrentUser(null)
     } catch (error) {
+      spreadsheet.setUnloadWarningSuppressed(false)
       console.error('トップ画面のログアウト処理でエラーが発生しました', error)
       setLogoutError('ログアウトに失敗しました。時間を置いて再度お試しください。')
     } finally {
@@ -317,6 +319,7 @@ export default function App(): React.ReactElement {
           onTableKeyDown={spreadsheet.handleTableKeyDown}
           onStartFillDrag={spreadsheet.startFillDrag}
           onCellChange={spreadsheet.handleCellChange}
+          onCellDraftChange={spreadsheet.setCellDraftDirty}
           onPaste={spreadsheet.handlePaste}
           onCellEditorBlur={spreadsheet.handleCellEditorBlur}
           onCellEditorKeyDown={spreadsheet.handleCellEditorKeyDown}

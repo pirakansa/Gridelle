@@ -19,6 +19,7 @@ type EditableCellProps = {
   onPointerEnter: (_rowIndex: number, _columnIndex: number) => void
   onCellClick: (_event: React.MouseEvent<HTMLTableCellElement>, _rowIndex: number, _columnIndex: number) => void
   onCellDoubleClick: (_rowIndex: number, _columnIndex: number) => void
+  onCellDraftChange?: (_dirty: boolean) => void
   onCellChange: (_rowIndex: number, _column: string, _value: string) => void
   onStartFillDrag: (_event: React.PointerEvent<HTMLButtonElement>) => void
   onCellEditorBlur: () => void
@@ -41,6 +42,7 @@ export default function EditableCell({
   onCellClick,
   onCellDoubleClick,
   onCellChange,
+  onCellDraftChange,
   onStartFillDrag,
   onCellEditorBlur,
   onCellEditorKeyDown,
@@ -91,6 +93,15 @@ export default function EditableCell({
     }
     setDraftValue((current) => (current === cellValue ? current : cellValue))
   }, [cellValue, editingCell, isEditing])
+
+  const isDraftDirty = isEditing && draftValue !== cellValue
+  React.useLayoutEffect(() => {
+    if (!isDraftDirty) {
+      return
+    }
+    onCellDraftChange?.(true)
+    return () => onCellDraftChange?.(false)
+  }, [isDraftDirty, onCellDraftChange])
 
   const { className } = deriveCellPresentation({
     activeRange,

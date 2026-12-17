@@ -31,6 +31,8 @@ type UseSpreadsheetDataController = {
   setNotice: React.Dispatch<React.SetStateAction<Notice | null>>
   yamlBuffer: string
   setYamlBuffer: (_value: string) => void
+  setCellDraftDirty: (_dirty: boolean) => void
+  setUnloadWarningSuppressed: (_suppressed: boolean) => void
   confirmDiscardChanges: (_scope?: 'all' | 'workbook' | 'draft') => boolean
   captureSave: () => { content: string; markSaved: () => void }
   tableYaml: string
@@ -169,7 +171,9 @@ export const useSpreadsheetDataController = (
   const saveSequence = React.useRef(0)
   const lastSavedSequence = React.useRef(0)
   const yamlBuffer = yamlDraft ?? tableYaml
-  const workbookDirty = sheets !== savedSheets
+  const [cellDraftDirty, setCellDraftDirty] = React.useState(false)
+  const unloadWarningSuppressed = React.useRef(false)
+  const workbookDirty = sheets !== savedSheets || cellDraftDirty
   const draftDirty = yamlDraft !== null
   const hasUnsavedChanges = workbookDirty || draftDirty
 
@@ -186,12 +190,20 @@ export const useSpreadsheetDataController = (
     latestConfirmDiscard.current = confirmDiscardChanges
   }, [confirmDiscardChanges])
 
-  React.useEffect(() => {
+  // Function Header: Suppress a duplicate prompt during explicitly confirmed logout.
+  const setUnloadWarningSuppressed = React.useCallback((suppressed: boolean) => {
+    unloadWarningSuppressed.current = suppressed
+  }, [])
+
+  React.useLayoutEffect(() => {
     if (!hasUnsavedChanges) {
       return
     }
     // Function Header: Request the browser's native navigation warning.
     const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (unloadWarningSuppressed.current) {
+        return
+      }
       event.preventDefault()
       event.returnValue = true
     }
@@ -403,6 +415,8 @@ export const useSpreadsheetDataController = (
     yamlBuffer,
     setYamlBuffer,
     tableYaml,
+    setCellDraftDirty,
+    setUnloadWarningSuppressed,
     confirmDiscardChanges,
     captureSave,
     history,

@@ -22,6 +22,7 @@ type TableBodyProps = {
   onPointerEnter: (_rowIndex: number, _columnIndex: number) => void
   onCellClick: (_event: React.MouseEvent<HTMLTableCellElement>, _rowIndex: number, _columnIndex: number) => void
   onCellDoubleClick: (_rowIndex: number, _columnIndex: number) => void
+  onCellDraftChange?: (_dirty: boolean) => void
   onCellChange: (_rowIndex: number, _column: string, _value: string) => void
   onStartFillDrag: (_event: React.PointerEvent<HTMLButtonElement>) => void
   onCellEditorBlur: () => void
@@ -45,6 +46,7 @@ export default function TableBody({
   onCellClick,
   onCellDoubleClick,
   onCellChange,
+  onCellDraftChange,
   onStartFillDrag,
   onCellEditorBlur,
   onCellEditorKeyDown,
@@ -157,6 +159,7 @@ export default function TableBody({
             onCellClick={onCellClick}
             onCellDoubleClick={onCellDoubleClick}
             onCellChange={onCellChange}
+            onCellDraftChange={onCellDraftChange}
             onStartFillDrag={onStartFillDrag}
             onCellEditorBlur={onCellEditorBlur}
             onCellEditorKeyDown={onCellEditorKeyDown}
