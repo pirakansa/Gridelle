@@ -26,9 +26,16 @@ import {
   GithubRepositoryAccessError,
   commitRepositoryFileUpdate,
 } from '../../services/githubRepositoryAccessService'
+import GithubSavePreview from './GithubSavePreview'
 import { createLocalizedText } from './types'
 
 const DEFAULT_GITHUB_COMMIT_MESSAGE = 'Update'
+
+type LoadedGithubFile = GithubIntegrationLoadedFileInfo & { yaml: string }
+type GithubSavePreviewState = {
+  file: LoadedGithubFile
+  save: { content: string; markSaved: () => void }
+}
 
 // Function Header: Composes the top page using modular sub-components wired to state hooks.
 export default function App(): React.ReactElement {
@@ -36,7 +43,9 @@ export default function App(): React.ReactElement {
   const [isYamlInputOpen, setYamlInputOpen] = React.useState<boolean>(false)
   const [isGithubIntegrationOpen, setGithubIntegrationOpen] = React.useState<boolean>(false)
   const [githubRepositoryUrl, setGithubRepositoryUrl] = React.useState<string>('')
-  const latestGithubFile = React.useRef<GithubIntegrationLoadedFileInfo | null>(null)
+  const latestGithubFile = React.useRef<LoadedGithubFile | null>(null)
+  const githubSaveTrigger = React.useRef<HTMLElement | null>(null)
+  const [githubSavePreview, setGithubSavePreview] = React.useState<GithubSavePreviewState | null>(null)
   const [githubLastLoadedFile, setGithubLastLoadedFile] = React.useState<GithubIntegrationLoadedFileInfo | null>(null)
   const [isGithubSaveInProgress, setGithubSaveInProgress] = React.useState<boolean>(false)
   const [githubSaveNotice, setGithubSaveNotice] = React.useState<GithubIntegrationSaveNotice | null>(null)
@@ -112,6 +121,8 @@ export default function App(): React.ReactElement {
 
   const closeGithubIntegration = React.useCallback(() => {
     setGithubIntegrationOpen(false)
+    githubSaveTrigger.current = null
+    setGithubSavePreview(null)
   }, [])
 
   const handleRepositoryUrlSubmit = React.useCallback((url: string) => {
@@ -134,7 +145,7 @@ export default function App(): React.ReactElement {
         if (!loaded) {
           return
         }
-        latestGithubFile.current = info
+        latestGithubFile.current = { ...info, yaml }
         setGithubLastLoadedFile(info)
         setGithubSaveNotice(null)
         closeGithubIntegration()
@@ -149,22 +160,35 @@ export default function App(): React.ReactElement {
   const handleLocalFileUpload = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     spreadsheet.handleFileUpload(event, () => {
       latestGithubFile.current = null
+      setGithubSavePreview(null)
       setGithubLastLoadedFile(null)
       setGithubSaveNotice(null)
     })
   }, [spreadsheet])
 
-  const handleGithubFileSave = React.useCallback(async () => {
+  // Function Header: Capture the exact payload that the user will review.
+  const prepareGithubFileSave = React.useCallback(() => {
     const loadedFile = latestGithubFile.current
     if (!loadedFile || loadedFile.mode !== 'repository' || isGithubSaveInProgress) {
       return
     }
 
     setGithubSaveNotice(null)
+    githubSaveTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setGithubSavePreview({ file: loadedFile, save: spreadsheet.captureSave() })
+  }, [isGithubSaveInProgress, spreadsheet])
+
+  // Function Header: Write the reviewed payload only while its original target is current.
+  const handleGithubFileSave = React.useCallback(async () => {
+    if (!githubSavePreview || isGithubSaveInProgress || latestGithubFile.current !== githubSavePreview.file) {
+      return
+    }
+    const { file: loadedFile, save } = githubSavePreview
+    setGithubSavePreview(null)
+    setGithubSaveNotice(null)
     setGithubSaveInProgress(true)
 
     try {
-      const save = spreadsheet.captureSave()
       const sha = await commitRepositoryFileUpdate({
         repository: loadedFile.repository,
         branch: loadedFile.branch,
@@ -176,7 +200,7 @@ export default function App(): React.ReactElement {
       if (latestGithubFile.current !== loadedFile) {
         return
       }
-      const updatedFile = { ...loadedFile, sha }
+      const updatedFile = { ...loadedFile, sha, yaml: save.content }
       latestGithubFile.current = updatedFile
       setGithubLastLoadedFile(updatedFile)
       save.markSaved()
@@ -211,7 +235,14 @@ export default function App(): React.ReactElement {
     } finally {
       setGithubSaveInProgress(false)
     }
-  }, [isGithubSaveInProgress, spreadsheet])
+  }, [githubSavePreview, isGithubSaveInProgress])
+
+  React.useLayoutEffect(() => {
+    if (!githubSavePreview && !isGithubSaveInProgress && isGithubIntegrationOpen) {
+      githubSaveTrigger.current?.focus()
+      githubSaveTrigger.current = null
+    }
+  }, [githubSavePreview, isGithubIntegrationOpen, isGithubSaveInProgress])
 
   const handleLogout = React.useCallback(async () => {
     if (isLoggingOut || !spreadsheet.confirmDiscardChanges()) {
@@ -273,107 +304,109 @@ export default function App(): React.ReactElement {
   }, [menuHeaderHeight, windowHeight])
   return (
     <div className={layoutTheme.pageShell} data-login-mode={loginMode ?? 'none'} inert={isLoggingOut}>
-      <MenuHeader
-        history={spreadsheet.history}
-        onHeightChange={setMenuHeaderHeight}
-        onYamlInputClick={openYamlInput}
-        onGithubIntegrationClick={openGithubIntegration}
-        notice={spreadsheet.notice}
-        sheetNames={spreadsheet.sheets.map((sheet) => sheet.name)}
-        currentSheetName={spreadsheet.currentSheetName}
-        columns={spreadsheet.columns}
-        onAddRow={spreadsheet.handleAddRow}
-        onInsertRowBelowSelection={spreadsheet.handleInsertRowBelowSelection}
-        onMoveSelectedRowsUp={spreadsheet.handleMoveSelectedRowsUp}
-        onMoveSelectedRowsDown={spreadsheet.handleMoveSelectedRowsDown}
-        onAddColumn={spreadsheet.handleAddColumn}
-        onInsertColumnRightOfSelection={spreadsheet.handleInsertColumnRightOfSelection}
-        onDeleteSelectedColumns={spreadsheet.handleDeleteSelectedColumns}
-        onMoveSelectedColumnsLeft={spreadsheet.handleMoveSelectedColumnsLeft}
-        onMoveSelectedColumnsRight={spreadsheet.handleMoveSelectedColumnsRight}
-        canMoveSelectedColumnsLeft={spreadsheet.canMoveSelectedColumnsLeft}
-        canMoveSelectedColumnsRight={spreadsheet.canMoveSelectedColumnsRight}
-        canMoveSelectedRowsUp={spreadsheet.canMoveSelectedRowsUp}
-        canMoveSelectedRowsDown={spreadsheet.canMoveSelectedRowsDown}
-        onDeleteSelectedRows={spreadsheet.handleDeleteSelectedRows}
-        selectionSummary={spreadsheet.selectionSummary}
-        selectionFunctionSummary={spreadsheet.selectionFunctionSummary}
-        onClearSelection={spreadsheet.clearSelection}
-        hasSelection={Boolean(spreadsheet.selection)}
-        bulkValue={spreadsheet.bulkValue}
-        onBulkValueChange={spreadsheet.setBulkValue}
-        onBulkApply={spreadsheet.applyBulkInput}
-        selectionTextColor={spreadsheet.selectionTextColor}
-        selectionBackgroundColor={spreadsheet.selectionBackgroundColor}
-        onApplySelectionTextColor={spreadsheet.applySelectionTextColor}
-        onApplySelectionBackgroundColor={spreadsheet.applySelectionBackgroundColor}
-        onClearSelectionStyles={spreadsheet.clearSelectionStyles}
-        onApplySelectionFunction={spreadsheet.applySelectionFunction}
-        onCopySelectionFunction={spreadsheet.copySelectionFunctionConfig}
-        onPasteSelectionFunction={spreadsheet.pasteSelectionFunctionConfig}
-        selectionRange={spreadsheet.selection}
-        macroFunctions={spreadsheet.macroFunctions}
-        loadedMacroModules={spreadsheet.loadedMacroModules}
-        onLoadWasmModule={spreadsheet.loadWasmModule}
-        sheetColumns={spreadsheet.sheetColumns}
-        loginMode={loginMode}
-        userEmail={currentUser?.email ?? null}
-        onLogout={handleLogout}
-        isLoggingOut={isLoggingOut}
-        logoutError={logoutError}
-      />
-      <main className={layoutTheme.contentWrapper}>
-        <SpreadsheetTable
-          availableHeight={tableHeight ?? undefined}
-          rows={spreadsheet.rows}
-          columns={spreadsheet.columns}
-          activeRange={spreadsheet.activeRange}
-          selection={spreadsheet.selection}
-          fillPreview={spreadsheet.fillPreview}
-          isFillDragActive={spreadsheet.isFillDragActive}
-          editingCell={spreadsheet.editingCell}
-          onRowNumberClick={spreadsheet.handleRowNumberClick}
-          onColumnHeaderClick={spreadsheet.handleColumnHeaderClick}
-          onPointerDown={spreadsheet.handleCellPointerDown}
-          onPointerEnter={spreadsheet.handleCellPointerEnter}
-          onCellClick={spreadsheet.handleCellClick}
-          onCellDoubleClick={spreadsheet.handleCellDoubleClick}
-          onTableKeyDown={spreadsheet.handleTableKeyDown}
-          onStartFillDrag={spreadsheet.startFillDrag}
-          onCellChange={spreadsheet.handleCellChange}
-          onCellDraftChange={spreadsheet.setCellDraftDirty}
-          onPaste={spreadsheet.handlePaste}
-          onCellEditorBlur={spreadsheet.handleCellEditorBlur}
-          onCellEditorKeyDown={spreadsheet.handleCellEditorKeyDown}
-        />
-        <SheetTabsBar
+      <div className="contents" inert={githubSavePreview !== null}>
+        <MenuHeader
+          history={spreadsheet.history}
+          onHeightChange={setMenuHeaderHeight}
+          onYamlInputClick={openYamlInput}
+          onGithubIntegrationClick={openGithubIntegration}
+          notice={spreadsheet.notice}
           sheetNames={spreadsheet.sheets.map((sheet) => sheet.name)}
-          activeSheetIndex={spreadsheet.activeSheetIndex}
-          onSelectSheet={spreadsheet.handleSelectSheet}
-          onAddSheet={spreadsheet.handleAddSheet}
-          onDeleteSheet={spreadsheet.handleDeleteSheet}
-          onRenameSheet={spreadsheet.handleRenameSheet}
+          currentSheetName={spreadsheet.currentSheetName}
+          columns={spreadsheet.columns}
+          onAddRow={spreadsheet.handleAddRow}
+          onInsertRowBelowSelection={spreadsheet.handleInsertRowBelowSelection}
+          onMoveSelectedRowsUp={spreadsheet.handleMoveSelectedRowsUp}
+          onMoveSelectedRowsDown={spreadsheet.handleMoveSelectedRowsDown}
+          onAddColumn={spreadsheet.handleAddColumn}
+          onInsertColumnRightOfSelection={spreadsheet.handleInsertColumnRightOfSelection}
+          onDeleteSelectedColumns={spreadsheet.handleDeleteSelectedColumns}
+          onMoveSelectedColumnsLeft={spreadsheet.handleMoveSelectedColumnsLeft}
+          onMoveSelectedColumnsRight={spreadsheet.handleMoveSelectedColumnsRight}
+          canMoveSelectedColumnsLeft={spreadsheet.canMoveSelectedColumnsLeft}
+          canMoveSelectedColumnsRight={spreadsheet.canMoveSelectedColumnsRight}
+          canMoveSelectedRowsUp={spreadsheet.canMoveSelectedRowsUp}
+          canMoveSelectedRowsDown={spreadsheet.canMoveSelectedRowsDown}
+          onDeleteSelectedRows={spreadsheet.handleDeleteSelectedRows}
+          selectionSummary={spreadsheet.selectionSummary}
+          selectionFunctionSummary={spreadsheet.selectionFunctionSummary}
+          onClearSelection={spreadsheet.clearSelection}
+          hasSelection={Boolean(spreadsheet.selection)}
+          bulkValue={spreadsheet.bulkValue}
+          onBulkValueChange={spreadsheet.setBulkValue}
+          onBulkApply={spreadsheet.applyBulkInput}
+          selectionTextColor={spreadsheet.selectionTextColor}
+          selectionBackgroundColor={spreadsheet.selectionBackgroundColor}
+          onApplySelectionTextColor={spreadsheet.applySelectionTextColor}
+          onApplySelectionBackgroundColor={spreadsheet.applySelectionBackgroundColor}
+          onClearSelectionStyles={spreadsheet.clearSelectionStyles}
+          onApplySelectionFunction={spreadsheet.applySelectionFunction}
+          onCopySelectionFunction={spreadsheet.copySelectionFunctionConfig}
+          onPasteSelectionFunction={spreadsheet.pasteSelectionFunctionConfig}
+          selectionRange={spreadsheet.selection}
+          macroFunctions={spreadsheet.macroFunctions}
+          loadedMacroModules={spreadsheet.loadedMacroModules}
+          onLoadWasmModule={spreadsheet.loadWasmModule}
+          sheetColumns={spreadsheet.sheetColumns}
+          loginMode={loginMode}
+          userEmail={currentUser?.email ?? null}
+          onLogout={handleLogout}
+          isLoggingOut={isLoggingOut}
+          logoutError={logoutError}
         />
-      </main>
-      {isYamlInputOpen && (
-        <SettingsOverlay
-          title="YAML入力 / プレビュー"
-          description="YAMLを編集してテーブルへ反映できます。"
-          onClose={closePanel}
-          panelId="yaml-input"
-        >
-          <YamlPanel
-            yamlBuffer={spreadsheet.yamlBuffer}
-            notice={spreadsheet.notice}
-            onChange={spreadsheet.setYamlBuffer}
-            onApply={spreadsheet.applyYamlBuffer}
-            onFileUpload={handleLocalFileUpload}
-            onDownload={spreadsheet.handleDownloadYaml}
-            onCopy={spreadsheet.handleCopyYaml}
-            onCreateNew={handleCreateNewYaml}
+        <main className={layoutTheme.contentWrapper}>
+          <SpreadsheetTable
+            availableHeight={tableHeight ?? undefined}
+            rows={spreadsheet.rows}
+            columns={spreadsheet.columns}
+            activeRange={spreadsheet.activeRange}
+            selection={spreadsheet.selection}
+            fillPreview={spreadsheet.fillPreview}
+            isFillDragActive={spreadsheet.isFillDragActive}
+            editingCell={spreadsheet.editingCell}
+            onRowNumberClick={spreadsheet.handleRowNumberClick}
+            onColumnHeaderClick={spreadsheet.handleColumnHeaderClick}
+            onPointerDown={spreadsheet.handleCellPointerDown}
+            onPointerEnter={spreadsheet.handleCellPointerEnter}
+            onCellClick={spreadsheet.handleCellClick}
+            onCellDoubleClick={spreadsheet.handleCellDoubleClick}
+            onTableKeyDown={spreadsheet.handleTableKeyDown}
+            onStartFillDrag={spreadsheet.startFillDrag}
+            onCellChange={spreadsheet.handleCellChange}
+            onCellDraftChange={spreadsheet.setCellDraftDirty}
+            onPaste={spreadsheet.handlePaste}
+            onCellEditorBlur={spreadsheet.handleCellEditorBlur}
+            onCellEditorKeyDown={spreadsheet.handleCellEditorKeyDown}
           />
-        </SettingsOverlay>
-      )}
+          <SheetTabsBar
+            sheetNames={spreadsheet.sheets.map((sheet) => sheet.name)}
+            activeSheetIndex={spreadsheet.activeSheetIndex}
+            onSelectSheet={spreadsheet.handleSelectSheet}
+            onAddSheet={spreadsheet.handleAddSheet}
+            onDeleteSheet={spreadsheet.handleDeleteSheet}
+            onRenameSheet={spreadsheet.handleRenameSheet}
+          />
+        </main>
+        {isYamlInputOpen && (
+          <SettingsOverlay
+            title="YAML入力 / プレビュー"
+            description="YAMLを編集してテーブルへ反映できます。"
+            onClose={closePanel}
+            panelId="yaml-input"
+          >
+            <YamlPanel
+              yamlBuffer={spreadsheet.yamlBuffer}
+              notice={spreadsheet.notice}
+              onChange={spreadsheet.setYamlBuffer}
+              onApply={spreadsheet.applyYamlBuffer}
+              onFileUpload={handleLocalFileUpload}
+              onDownload={spreadsheet.handleDownloadYaml}
+              onCopy={spreadsheet.handleCopyYaml}
+              onCreateNew={handleCreateNewYaml}
+            />
+          </SettingsOverlay>
+        )}
+      </div>
       {isGithubIntegrationOpen && (
         <SettingsOverlay
           title="GitHubファイル連携"
@@ -381,15 +414,28 @@ export default function App(): React.ReactElement {
           onClose={closeGithubIntegration}
           panelId="github-file-actions"
         >
-          <GithubIntegrationPanel
-            initialRepositoryUrl={githubRepositoryUrl}
-            onRepositoryUrlSubmit={handleRepositoryUrlSubmit}
-            onYamlContentLoaded={handleGithubYamlLoaded}
-            lastLoadedFileInfo={githubLastLoadedFile}
-            onSaveLastLoadedFile={handleGithubFileSave}
-            isSavingLastLoadedFile={isGithubSaveInProgress}
-            lastLoadedFileSaveNotice={githubSaveNotice}
-          />
+          {githubSavePreview ? (
+            <GithubSavePreview
+              repository={githubSavePreview.file.repository}
+              path={githubSavePreview.file.filePath}
+              branch={githubSavePreview.file.branch}
+              before={githubSavePreview.file.yaml}
+              after={githubSavePreview.save.content}
+              onCancel={() => setGithubSavePreview(null)}
+              onConfirm={handleGithubFileSave}
+            />
+          ) : null}
+          <div hidden={githubSavePreview !== null}>
+            <GithubIntegrationPanel
+              initialRepositoryUrl={githubRepositoryUrl}
+              onRepositoryUrlSubmit={handleRepositoryUrlSubmit}
+              onYamlContentLoaded={handleGithubYamlLoaded}
+              lastLoadedFileInfo={githubLastLoadedFile}
+              onSaveLastLoadedFile={prepareGithubFileSave}
+              isSavingLastLoadedFile={isGithubSaveInProgress}
+              lastLoadedFileSaveNotice={githubSaveNotice}
+            />
+          </div>
         </SettingsOverlay>
       )}
     </div>
