@@ -29,8 +29,6 @@ import {
 import GithubSavePreview from './GithubSavePreview'
 import { createLocalizedText } from './types'
 
-const DEFAULT_GITHUB_COMMIT_MESSAGE = 'Update'
-
 type LoadedGithubFile = GithubIntegrationLoadedFileInfo & { yaml: string }
 type GithubSavePreviewState = {
   file: LoadedGithubFile
@@ -181,7 +179,7 @@ export default function App(): React.ReactElement {
   }, [isGithubSaveInProgress, spreadsheet])
 
   // Function Header: Write the reviewed payload only while its original target is current.
-  const handleGithubFileSave = React.useCallback(async () => {
+  const handleGithubFileSave = React.useCallback(async (commitMessage: string) => {
     if (!githubSavePreview || isGithubSaveInProgress || latestGithubFile.current !== githubSavePreview.file) {
       return
     }
@@ -197,7 +195,7 @@ export default function App(): React.ReactElement {
         filePath: loadedFile.filePath,
         content: proposedContent,
         expectedSha: loadedFile.sha ?? null,
-        commitMessage: DEFAULT_GITHUB_COMMIT_MESSAGE,
+        commitMessage,
       })
       if (latestGithubFile.current !== loadedFile) {
         return

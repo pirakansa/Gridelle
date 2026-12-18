@@ -9,6 +9,8 @@ import { stringifyWorkbookAsync } from '../../services/yamlStringifyWorkerClient
 import { createSheetState, stripSheetState } from './hooks/internal/spreadsheetDataUtils'
 import { groupYamlDiff, revertYamlDiffBlock } from './utils/formatYamlDiff'
 
+const DEFAULT_GITHUB_COMMIT_MESSAGE = 'Update'
+
 type Props = {
   repository: GithubRepositoryCoordinates
   path: string
@@ -18,7 +20,7 @@ type Props = {
   originalProposal: string
   onRevert: (_content: string, _normalizedContent?: string) => void
   onCancel: () => void
-  onConfirm: () => void
+  onConfirm: (_commitMessage: string) => void
 }
 
 // Function Header: Present the captured diff and require explicit confirmation.
@@ -31,6 +33,9 @@ export default function GithubSavePreview({ repository, path, branch, before, af
   const diff = React.useMemo(() => before === after ? null : groupYamlDiff(before, after), [before, after])
   const [isValidating, setIsValidating] = React.useState(false)
   const [revertError, setRevertError] = React.useState(false)
+  const [commitMessage, setCommitMessage] = React.useState(DEFAULT_GITHUB_COMMIT_MESSAGE)
+  const trimmedMessage = commitMessage.trim()
+  const messageError = select('コミットメッセージを入力してください。', 'Enter a commit message.')
 
   // Function Header: Exclude the selected block only when the resulting YAML can be parsed.
   const revertBlock = async (index: number) => {
@@ -76,6 +81,22 @@ export default function GithubSavePreview({ repository, path, branch, before, af
       )}
       {revertError && <p role="alert">{select('この変更を除くとYAMLが無効になります。', 'Excluding this change would make the YAML invalid.')}</p>}
       {diff !== null && <p>{select('保存対象から外した変更は、ワークブックに残ります。', 'Excluded changes stay in your workbook.')}</p>}
+      <div>
+        <label htmlFor="github-save-commit-message" className="block font-medium">
+          {select('コミットメッセージ', 'Commit message')}
+        </label>
+        <input
+          id="github-save-commit-message"
+          type="text"
+          className="w-full rounded border p-2"
+          value={commitMessage}
+          onChange={(event) => setCommitMessage(event.target.value)}
+          required
+          aria-invalid={!trimmedMessage}
+          aria-describedby={trimmedMessage ? undefined : 'github-save-commit-message-error'}
+        />
+        {!trimmedMessage && <p id="github-save-commit-message-error" role="alert">{messageError}</p>}
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button onClick={onCancel}>{select('キャンセル', 'Cancel')}</Button>
         {after !== originalProposal && <Button disabled={isValidating} onClick={() => {
@@ -83,7 +104,8 @@ export default function GithubSavePreview({ repository, path, branch, before, af
           onRevert(originalProposal)
           heading.current?.focus()
         }}>{select('除外した変更をすべて戻す', 'Restore all excluded changes')}</Button>}
-        <Button disabled={isValidating || (after === before && after !== originalProposal)} onClick={onConfirm}>{select('変更を確認して保存', 'Confirm and save')}</Button>
+        <Button disabled={!trimmedMessage || isValidating || (after === before && after !== originalProposal)}
+          onClick={() => onConfirm(trimmedMessage)}>{select('変更を確認して保存', 'Confirm and save')}</Button>
       </div>
     </section>
   )
