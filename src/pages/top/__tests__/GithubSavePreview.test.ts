@@ -1,6 +1,6 @@
 // File Header: Verify the YAML diff presents complete changes within a bounded comparison.
 import { describe, expect, it } from 'vitest'
-import { formatYamlDiff } from '../utils/formatYamlDiff'
+import { formatYamlDiff, groupYamlDiff, revertYamlDiffBlock } from '../utils/formatYamlDiff'
 
 describe('formatYamlDiff', () => {
   it('keeps matching lines between separate changes', () => {
@@ -16,5 +16,15 @@ describe('formatYamlDiff', () => {
       ...before.map((line) => `- ${line}`),
       ...after.map((line) => `+ ${line}`),
     ])
+  })
+})
+
+describe('revertYamlDiffBlock', () => {
+  it('reverts only the selected block and preserves other edits and line endings', () => {
+    const before = 'name: old\r\nkeep: yes\r\nremove: value\r\nend: true\r\n'
+    const after = 'name: new\r\nkeep: yes\r\nend: true\r\n'
+    const blocks = groupYamlDiff(before, after)
+    expect(revertYamlDiffBlock(blocks, 0)).toBe('name: old\r\nkeep: yes\r\nend: true\r\n')
+    expect(revertYamlDiffBlock(blocks, 2)).toBe('name: new\r\nkeep: yes\r\nremove: value\r\nend: true\r\n')
   })
 })
