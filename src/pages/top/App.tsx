@@ -35,7 +35,8 @@ type LoadedGithubFile = GithubIntegrationLoadedFileInfo & { yaml: string }
 type GithubSavePreviewState = {
   file: LoadedGithubFile
   proposedContent?: string
-  save: { content: string; markSaved: (_matchesWorkbook?: boolean) => void }
+  normalizedContent?: string
+  save: { content: string; markSaved: (_normalizedContent?: string) => void }
 }
 
 // Function Header: Composes the top page using modular sub-components wired to state hooks.
@@ -204,7 +205,7 @@ export default function App(): React.ReactElement {
       const updatedFile = { ...loadedFile, sha, yaml: proposedContent }
       latestGithubFile.current = updatedFile
       setGithubLastLoadedFile(updatedFile)
-      save.markSaved(proposedContent === save.content)
+      save.markSaved(githubSavePreview.normalizedContent)
       setGithubSaveNotice({
         tone: 'success',
         message: {
@@ -423,8 +424,8 @@ export default function App(): React.ReactElement {
               before={githubSavePreview.file.yaml}
               after={githubSavePreview.proposedContent ?? githubSavePreview.save.content}
               originalProposal={githubSavePreview.save.content}
-              onRevert={(content) => setGithubSavePreview((current) =>
-                current === githubSavePreview ? { ...current, proposedContent: content } : current,
+              onRevert={(content, normalizedContent) => setGithubSavePreview((current) =>
+                current === githubSavePreview ? { ...current, proposedContent: content, normalizedContent } : current,
               )}
               onCancel={() => setGithubSavePreview(null)}
               onConfirm={handleGithubFileSave}

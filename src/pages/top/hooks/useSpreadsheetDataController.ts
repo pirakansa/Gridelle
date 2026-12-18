@@ -34,7 +34,7 @@ type UseSpreadsheetDataController = {
   setCellDraftDirty: (_dirty: boolean) => void
   setUnloadWarningSuppressed: (_suppressed: boolean) => void
   confirmDiscardChanges: (_scope?: 'all' | 'workbook' | 'draft') => boolean
-  captureSave: () => { content: string; markSaved: (_matchesWorkbook?: boolean) => void }
+  captureSave: () => { content: string; markSaved: (_normalizedContent?: string) => void }
   tableYaml: string
   sheets: TableSheet[]
   activeSheetIndex: number
@@ -165,15 +165,28 @@ export const useSpreadsheetDataController = (
   const parseRequestIdRef = React.useRef<number>(0)
 
   const sheetsMemo = React.useMemo(() => sheets.map(stripSheetState), [sheets])
-  const [tableYaml, setTableYaml] = React.useState<string>(persistenceDefaults.initialTableYaml)
+  const [serializedWorkbook, setSerializedWorkbook] = React.useState<{
+    source: typeof sheetsMemo | null
+    yaml: string
+  }>({
+    source: null,
+    yaml: persistenceDefaults.initialTableYaml,
+  })
+  const tableYaml = serializedWorkbook.yaml
 
-  const [savedSheets, setSavedSheets] = React.useState<typeof sheets | null>(sheets)
+  const [savedWorkbook, setSavedWorkbook] = React.useState<
+    { sheets: typeof sheets } | { yaml: string }
+  >({ sheets })
   const saveSequence = React.useRef(0)
   const lastSavedSequence = React.useRef(0)
   const yamlBuffer = yamlDraft ?? tableYaml
   const [cellDraftDirty, setCellDraftDirty] = React.useState(false)
   const unloadWarningSuppressed = React.useRef(false)
-  const workbookDirty = sheets !== savedSheets || cellDraftDirty
+  // A serialized comparison can clear the warning only for the current snapshot.
+  const matchesSavedWorkbook = 'sheets' in savedWorkbook
+    ? sheets === savedWorkbook.sheets
+    : serializedWorkbook.source === sheetsMemo && tableYaml === savedWorkbook.yaml
+  const workbookDirty = !matchesSavedWorkbook || cellDraftDirty
   const draftDirty = yamlDraft !== null
   const hasUnsavedChanges = workbookDirty || draftDirty
 
@@ -216,10 +229,10 @@ export const useSpreadsheetDataController = (
     const sequence = ++saveSequence.current
     return {
       content: stringifyWorkbook(sheetsMemo),
-      markSaved: (matchesWorkbook = true) => {
+      markSaved: (normalizedContent?: string) => {
         if (sequence > lastSavedSequence.current) {
           lastSavedSequence.current = sequence
-          setSavedSheets(matchesWorkbook ? sheets : null)
+          setSavedWorkbook(normalizedContent === undefined ? { sheets } : { yaml: normalizedContent })
         }
       },
     }
@@ -234,20 +247,20 @@ export const useSpreadsheetDataController = (
     let cancelled = false
 
     if (sheetsMemo.length === 0) {
-      setTableYaml('[]\n')
+      setSerializedWorkbook({ source: sheetsMemo, yaml: '[]\n' })
       return
     }
 
     stringifyWorkbookAsync(sheetsMemo)
       .then((yaml) => {
         if (!cancelled) {
-          setTableYaml(yaml)
+          setSerializedWorkbook({ source: sheetsMemo, yaml })
         }
       })
       .catch(() => {
         if (!cancelled) {
           const fallbackYaml = stringifyWorkbook(sheetsMemo)
-          setTableYaml(fallbackYaml)
+          setSerializedWorkbook({ source: sheetsMemo, yaml: fallbackYaml })
         }
       })
 
@@ -290,7 +303,7 @@ export const useSpreadsheetDataController = (
         replaceSheets(parsed)
         if (source === 'import') {
           lastSavedSequence.current = ++saveSequence.current
-          setSavedSheets(parsed)
+          setSavedWorkbook({ sheets: parsed })
           setYamlDraft(null)
         } else {
           setYamlDraft((draft) => draft === content ? null : draft)

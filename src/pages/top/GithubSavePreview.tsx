@@ -5,6 +5,8 @@ import type { GithubRepositoryCoordinates } from '../../services/githubRepositor
 import { useI18n } from '../../utils/i18n'
 
 import { parseWorkbookAsync } from '../../services/yamlWorkerClient'
+import { stringifyWorkbookAsync } from '../../services/yamlStringifyWorkerClient'
+import { createSheetState, stripSheetState } from './hooks/internal/spreadsheetDataUtils'
 import { groupYamlDiff, revertYamlDiffBlock } from './utils/formatYamlDiff'
 
 type Props = {
@@ -14,7 +16,7 @@ type Props = {
   before: string
   after: string
   originalProposal: string
-  onRevert: (_content: string) => void
+  onRevert: (_content: string, _normalizedContent?: string) => void
   onCancel: () => void
   onConfirm: () => void
 }
@@ -37,8 +39,9 @@ export default function GithubSavePreview({ repository, path, branch, before, af
     setRevertError(false)
     const content = revertYamlDiffBlock(diff, index)
     try {
-      await parseWorkbookAsync(content)
-      onRevert(content)
+      const parsed = await parseWorkbookAsync(content)
+      const normalized = await stringifyWorkbookAsync(createSheetState(parsed).map(stripSheetState))
+      onRevert(content, normalized)
       heading.current?.focus()
     } catch {
       console.error('Could not revert the YAML change')

@@ -334,7 +334,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Load partial save fixture' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    for (const [index, value] of [[0, 'excluded'], [2, 'included']] as const) {
+    for (const [index, value] of [[2, 'included'], [0, 'excluded']] as const) {
       fireEvent.doubleClick(screen.getByTestId(`cell-box-${index}-key`))
       const editor = screen.getByTestId(`cell-${index}-key`)
       fireEvent.change(editor, { target: { value } })
@@ -362,6 +362,20 @@ describe('App', () => {
     const nextDiff = screen.getByLabelText('YAMLの差分')
     expect(nextDiff).toHaveTextContent('+ - key: excluded')
     expect(nextDiff).not.toHaveTextContent('+ - key: included')
+    await user.click(screen.getByRole('button', { name: 'キャンセル' }))
+    await user.click(screen.getByRole('button', { name: '閉じる' }))
+
+    const shouldWarn = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    await user.keyboard('{Control>}z{/Control}')
+    expect(screen.getByTestId('cell-display-0-key')).toHaveTextContent('first')
+    await waitFor(() => expect(shouldWarn()).toBe(false))
+    await user.keyboard('{Control>}y{/Control}')
+    expect(screen.getByTestId('cell-display-0-key')).toHaveTextContent('excluded')
+    expect(shouldWarn()).toBe(true)
   })
 
   it('supports workbook history buttons and shortcuts outside editable fields', async () => {
