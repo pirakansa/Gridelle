@@ -14,7 +14,7 @@ The integration panel keeps the last loaded file metadata so the top page can re
 
 When the user has collaborator access and a file was loaded in repository mode, Gridelle can write the current YAML workbook back to the same repository path as a new commit.
 
-Choose **Save to GitHub** to compare the version you loaded or last saved with the YAML you are about to save. The preview shows additions with a plus sign and removals with a minus sign. Check the destination repository, branch, and file path, then confirm to create the commit. Cancel to return to the GitHub panel.
+Choose **Save to GitHub** to compare the version you loaded or last saved with the YAML you are about to save. The preview shows additions with a plus sign and removals with a minus sign. Check the destination repository, branch, and file path. Edit the commit message if needed, then confirm to create the commit. The message defaults to `Update` and cannot be blank. Cancel to return to the GitHub panel.
 
 Use **Exclude this change from save** to omit a block of changed lines from the commit. Excluded changes stay in your workbook as unsaved edits. Choose **Restore all excluded changes** to return to the original preview. For large changes, a single block can include several edits. If an exclusion would make the YAML invalid, Gridelle keeps the previous preview.
 

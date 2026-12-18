@@ -344,12 +344,20 @@ describe('App', () => {
     await openGitHub()
     const save = screen.getByRole('button', { name: 'Save GitHub fixture' })
     await user.click(save)
+    const message = screen.getByRole('textbox', { name: 'コミットメッセージ' })
+    expect(message).toHaveValue('Update')
+    await user.clear(message)
+    await user.type(message, '   ')
+    expect(screen.getByRole('button', { name: '変更を確認して保存' })).toBeDisabled()
+    expect(commit).not.toHaveBeenCalled()
+    await user.type(message, 'Save selected rows  ')
     const exclude = screen.getAllByRole('button', { name: 'この変更を保存対象から外す' })
     expect(exclude).toHaveLength(2)
     await user.click(exclude[0])
     await waitFor(() => expect(screen.getByLabelText('YAMLの差分')).not.toHaveTextContent('excluded'))
     await user.click(screen.getByRole('button', { name: '変更を確認して保存' }))
     expect(commit).toHaveBeenCalledWith(expect.objectContaining({
+      commitMessage: 'Save selected rows',
       expectedSha: 'partial-sha',
       content: '- name: Remote\n  rows:\n    - key: first\n    - key: keep\n    - key: included\n',
     }))
@@ -359,6 +367,7 @@ describe('App', () => {
     expect(unload.defaultPrevented).toBe(true)
 
     await user.click(save)
+    expect(screen.getByRole('textbox', { name: 'コミットメッセージ' })).toHaveValue('Update')
     const nextDiff = screen.getByLabelText('YAMLの差分')
     expect(nextDiff).toHaveTextContent('+ - key: excluded')
     expect(nextDiff).not.toHaveTextContent('+ - key: included')
